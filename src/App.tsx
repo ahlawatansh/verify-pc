@@ -389,7 +389,7 @@ export default function App() {
             className="flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
           >
             <LogoMark size={20} />
-            <span className="font-medium text-zinc-300 font-display">OneTabCheck</span>
+            <span className="font-medium text-zinc-300 font-display">SpecProof</span>
           </button>
           <span>Real-time browser diagnostics.</span>
         </div>

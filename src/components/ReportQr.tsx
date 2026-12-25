@@ -50,7 +50,7 @@ export function ReportQr({ value, size = 96 }: ReportQrProps) {
         src={pngUrl}
         width={size}
         height={size}
-        alt="QR code for stored OneTabCheck report"
+        alt="QR code for stored SpecProof report"
         className="block rounded-md pointer-events-none"
         style={{ imageRendering: 'pixelated' }}
       />

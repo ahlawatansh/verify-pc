@@ -178,7 +178,7 @@ export async function computeDeviceId(stats: DeviceStats | null): Promise<string
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('')
       .toUpperCase();
-    return `DEV-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+    return `SYS-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
   } catch {
     let h = 2166136261;
     for (let i = 0; i < stable.length; i++) {
@@ -186,7 +186,7 @@ export async function computeDeviceId(stats: DeviceStats | null): Promise<string
       h = Math.imul(h, 16777619);
     }
     const hex = (h >>> 0).toString(16).padStart(8, '0').toUpperCase();
-    return `DEV-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+    return `SYS-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
   }
 }
 
@@ -200,7 +200,7 @@ export async function createReportMeta(
     computeIntegrityHash(results, stats, timestamp, publicIp),
     computeDeviceId(stats),
   ]);
-  const reportId = `OTC-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
+  const reportId = `SPC-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
   return {
     reportId,
     deviceId,
@@ -329,7 +329,7 @@ export async function decodeProofFromHash(): Promise<{
       results,
       stats: parsed.hw ?? null,
       meta: {
-        reportId: `OTC-${displayHash.slice(0, 4)}-${displayHash.slice(4, 8)}`,
+        reportId: `SPC-${displayHash.slice(0, 4)}-${displayHash.slice(4, 8)}`,
         deviceId,
         timestamp: parsed.d,
         publicIp: parsed.ip ?? null,
