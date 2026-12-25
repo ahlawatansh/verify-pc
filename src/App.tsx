@@ -396,7 +396,7 @@ export default function App() {
               </span>
             </span>
           </button>
-          <span>Real-time browser diagnostics.</span>
+          <span>Keep volume ~50% &amp; unmuted for speaker checks.</span>
         </div>
       </footer>
     </div>
