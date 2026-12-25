@@ -104,13 +104,6 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
   return (
     <div className="w-full max-w-2xl mx-auto space-y-7">
       <div className="text-center space-y-2">
-        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-blue-300">
-          <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full rounded-full bg-blue-400 animate-pulse-ring" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500" />
-          </span>
-          Checking Live
-        </div>
         <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
           {label}
         </h2>
@@ -365,16 +358,6 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               </div>
             ))}
           </div>
-
-          <div className="flex items-center justify-center">
-            <button
-              type="button"
-              onClick={() => phase.onFinish(false)}
-              className="rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 transition cursor-pointer"
-            >
-              Finish Keyboard Check ({phase.pressedCodes.length}/{phase.totalKeys})
-            </button>
-          </div>
         </div>
       )}
 
@@ -437,16 +420,6 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                 {item.ok && <Check className="h-3.5 w-3.5 text-blue-300" />}
               </div>
             ))}
-          </div>
-
-          <div className="flex items-center justify-center pt-1">
-            <button
-              type="button"
-              onClick={() => phase.onFinish(false)}
-              className="rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 transition cursor-pointer"
-            >
-              Finish Trackpad Check
-            </button>
           </div>
         </div>
       )}

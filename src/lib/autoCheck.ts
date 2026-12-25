@@ -701,6 +701,14 @@ async function runTrackpad(cb: AutoCheckCallbacks): Promise<void> {
               : state.movedPoints,
           };
           emit();
+          if (
+            state.leftClick &&
+            state.rightClick &&
+            state.doubleClick &&
+            state.scrolled
+          ) {
+            setTimeout(() => finish(false), 380);
+          }
         },
         onFinish: finish,
       });
