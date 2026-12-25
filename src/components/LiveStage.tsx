@@ -364,7 +364,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               onClick={() => phase.onFinish(true)}
               className="rounded-xl bg-rose-500/12 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/22 transition cursor-pointer"
             >
-              Dead key found? Mark issue &amp; continue
+              Mark issue
             </button>
           </div>
         </div>
@@ -437,7 +437,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               onClick={() => phase.onFinish(true)}
               className="rounded-xl bg-rose-500/12 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/22 transition cursor-pointer"
             >
-              Action not working? Mark issue &amp; continue
+              Mark issue
             </button>
           </div>
         </div>
