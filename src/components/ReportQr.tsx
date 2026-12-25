@@ -6,36 +6,25 @@ interface ReportQrProps {
   size?: number;
 }
 
-export function ReportQr({ value, size = 76 }: ReportQrProps) {
-  const [svgDataUrl, setSvgDataUrl] = useState<string | null>(null);
+export function ReportQr({ value, size = 96 }: ReportQrProps) {
+  const [pngUrl, setPngUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    QRCode.toString(value, {
-      type: 'svg',
-      errorCorrectionLevel: 'M',
-      margin: 1,
+    QRCode.toDataURL(value, {
+      errorCorrectionLevel: 'L',
+      margin: 2,
+      width: 320,
       color: {
-        dark: '#60a5fa',
-        light: '#060a16',
+        dark: '#0f2966',
+        light: '#ffffff',
       },
     })
-      .then((svg) => {
-        if (!active) return;
-        const styled = svg
-          .replace(
-            '<path stroke="#60a5fa"',
-            '<path stroke="url(#otc-qr-grad)"',
-          )
-          .replace(
-            '</svg>',
-            '<defs><linearGradient id="otc-qr-grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#93c5fd"/><stop offset="55%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs></svg>',
-          );
-        const encoded = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(styled)}`;
-        setSvgDataUrl(encoded);
+      .then((url) => {
+        if (active) setPngUrl(url);
       })
       .catch(() => {
-        if (active) setSvgDataUrl(null);
+        if (active) setPngUrl(null);
       });
 
     return () => {
@@ -43,27 +32,31 @@ export function ReportQr({ value, size = 76 }: ReportQrProps) {
     };
   }, [value]);
 
-  if (!svgDataUrl) {
+  if (!pngUrl) {
     return (
       <div
         style={{ width: size, height: size }}
-        className="shrink-0 rounded-xl bg-[#060a16] animate-pulse"
+        className="shrink-0 rounded-xl bg-white/10 animate-pulse"
       />
     );
   }
 
   return (
-    <div
-      className="shrink-0 rounded-xl bg-[#060a16] p-1.5 ring-1 ring-blue-400/30 shadow-[0_0_24px_-8px_rgba(59,130,246,0.55)]"
-      title="Scan to open & verify this report link"
+    <a
+      href={value}
+      target="_blank"
+      rel="noreferrer"
+      className="shrink-0 rounded-xl bg-white p-1.5 ring-2 ring-blue-500/35 shadow-[0_6px_22px_-8px_rgba(59,130,246,0.55)] hover:ring-blue-400 transition block"
+      title="Scan with any phone camera (or click) to open this report"
     >
       <img
-        src={svgDataUrl}
+        src={pngUrl}
         width={size}
         height={size}
-        alt="QR code for OneTabCheck report"
-        className="block rounded-lg"
+        alt="Scannable QR code for OneTabCheck report"
+        className="block rounded-md"
+        style={{ imageRendering: 'pixelated' }}
       />
-    </div>
+    </a>
   );
 }

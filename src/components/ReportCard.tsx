@@ -197,7 +197,7 @@ export function ReportCard({
               </div>
             </div>
 
-            <ReportQr value={proofUrl} size={74} />
+            <ReportQr value={proofUrl} size={96} />
           </div>
         )}
 
