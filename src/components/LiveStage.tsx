@@ -1,0 +1,366 @@
+import { useEffect, useRef } from 'react';
+import { Volume2, Mic, Camera, Monitor, Keyboard, Cpu, AlertTriangle } from 'lucide-react';
+import type { StagePhase } from '../lib/autoCheck';
+
+interface LiveStageProps {
+  phase: StagePhase;
+  label: string;
+  detail: string;
+}
+
+const KEY_ROWS: Array<Array<{ code: string; label: string; wide?: boolean }>> = [
+  [
+    { code: 'KeyQ', label: 'Q' },
+    { code: 'KeyW', label: 'W' },
+    { code: 'KeyE', label: 'E' },
+    { code: 'KeyR', label: 'R' },
+    { code: 'KeyT', label: 'T' },
+    { code: 'KeyY', label: 'Y' },
+    { code: 'KeyU', label: 'U' },
+    { code: 'KeyI', label: 'I' },
+    { code: 'KeyO', label: 'O' },
+    { code: 'KeyP', label: 'P' },
+  ],
+  [
+    { code: 'KeyA', label: 'A' },
+    { code: 'KeyS', label: 'S' },
+    { code: 'KeyD', label: 'D' },
+    { code: 'KeyF', label: 'F' },
+    { code: 'KeyG', label: 'G' },
+    { code: 'KeyH', label: 'H' },
+    { code: 'KeyJ', label: 'J' },
+    { code: 'KeyK', label: 'K' },
+    { code: 'KeyL', label: 'L' },
+  ],
+  [
+    { code: 'KeyZ', label: 'Z' },
+    { code: 'KeyX', label: 'X' },
+    { code: 'KeyC', label: 'C' },
+    { code: 'KeyV', label: 'V' },
+    { code: 'KeyB', label: 'B' },
+    { code: 'KeyN', label: 'N' },
+    { code: 'KeyM', label: 'M' },
+  ],
+  [{ code: 'Space', label: 'Space', wide: true }],
+];
+
+function EqBars({
+  active,
+  count = 14,
+  heightClass = 'h-12',
+}: {
+  active: boolean;
+  count?: number;
+  heightClass?: string;
+}) {
+  return (
+    <div className={`flex items-end justify-center gap-1.5 ${heightClass}`}>
+      {Array.from({ length: count }).map((_, i) => (
+        <span
+          key={i}
+          className={`w-1.5 rounded-full transition-all ${
+            active
+              ? 'bg-gradient-to-t from-blue-600 to-blue-300 animate-eq'
+              : 'bg-white/10 h-2'
+          }`}
+          style={{
+            height: active ? '100%' : '18%',
+            animationDelay: active ? `${(i % 5) * 0.09}s` : undefined,
+            animationDuration: active ? `${0.48 + (i % 4) * 0.1}s` : undefined,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function LiveStage({ phase, label, detail }: LiveStageProps) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    if (phase.kind === 'camera' && videoRef.current) {
+      videoRef.current.srcObject = phase.stream;
+      if (phase.stream) {
+        videoRef.current.play().catch(() => {});
+      }
+    }
+  }, [phase]);
+
+  if (phase.kind === 'idle') return null;
+
+  return (
+    <div className="w-full max-w-2xl mx-auto space-y-8">
+      <div className="text-center space-y-2.5">
+        <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-blue-300">
+          <span className="relative flex h-2.5 w-2.5">
+            <span className="absolute inline-flex h-full w-full rounded-full bg-blue-400 animate-pulse-ring" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-500" />
+          </span>
+          Checking Live
+        </div>
+        <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
+          {label}
+        </h2>
+        <p className="text-sm sm:text-base text-zinc-400 max-w-lg mx-auto">
+          {detail}
+        </p>
+      </div>
+
+      {/* Network Ping Wave */}
+      {phase.kind === 'network' && (
+        <div className="flex items-end gap-3 h-36 px-2">
+          {Array.from({ length: phase.total }).map((_, idx) => {
+            const sample = phase.samples[idx];
+            const h =
+              sample !== undefined ? Math.max(24, Math.min(100, sample * 0.85)) : 12;
+            return (
+              <div
+                key={idx}
+                className="flex-1 flex flex-col items-center justify-end h-full gap-2"
+              >
+                <div
+                  className={`w-full max-w-[72px] rounded-xl transition-all duration-300 ${
+                    sample !== undefined
+                      ? 'bg-gradient-to-t from-blue-600 to-blue-400 shadow-[0_0_24px_rgba(59,130,246,0.45)]'
+                      : 'bg-white/8'
+                  }`}
+                  style={{ height: `${h}%` }}
+                />
+                <span className="text-xs font-medium tabular-nums text-zinc-300">
+                  {sample !== undefined ? `${sample} ms` : '…'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Display / Pixel Sweep */}
+      {phase.kind === 'screen' && (
+        <div className="space-y-4">
+          <div
+            className="relative h-40 w-full overflow-hidden rounded-2xl transition-colors duration-500 flex items-center justify-center shadow-[0_16px_50px_-12px_rgba(0,0,0,0.65)]"
+            style={{ backgroundColor: phase.colorHex }}
+          >
+            <div className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-pixel-sweep" />
+            <div className="relative rounded-full bg-black/65 backdrop-blur-md px-5 py-2 text-sm font-semibold text-white flex items-center gap-2 tabular-nums">
+              <Monitor className="h-4 w-4 text-blue-300" />
+              {phase.colorName} ({phase.step}/{phase.total})
+            </div>
+          </div>
+          <div className="grid grid-cols-5 gap-2">
+            {['#020617', '#dc2626', '#16a34a', '#2563eb', '#f8fafc'].map((hex, i) => (
+              <div
+                key={hex}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  i < phase.step ? 'opacity-100 ring-1 ring-white/40' : 'opacity-25'
+                }`}
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Combined Speakers + Centered Symmetric Live Microphone Spectrum */}
+      {phase.kind === 'audio' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 gap-4">
+            <div
+              className={`rounded-2xl p-5 transition-all duration-300 ${
+                phase.channel === 'left' || phase.channel === 'stereo'
+                  ? 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
+                  : 'bg-white/[0.03] opacity-40'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                  <Volume2 className="h-4 w-4 text-blue-400" /> Left Speaker
+                </span>
+                <span className="text-xs font-medium text-blue-300">
+                  {phase.channel === 'left' || phase.channel === 'stereo'
+                    ? 'Playing'
+                    : 'Standby'}
+                </span>
+              </div>
+              <EqBars
+                active={phase.channel === 'left' || phase.channel === 'stereo'}
+                count={14}
+                heightClass="h-14"
+              />
+            </div>
+
+            <div
+              className={`rounded-2xl p-5 transition-all duration-300 ${
+                phase.channel === 'right' || phase.channel === 'stereo'
+                  ? 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
+                  : 'bg-white/[0.03] opacity-40'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-4">
+                <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+                  <Volume2 className="h-4 w-4 text-blue-400" /> Right Speaker
+                </span>
+                <span className="text-xs font-medium text-blue-300">
+                  {phase.channel === 'right' || phase.channel === 'stereo'
+                    ? 'Playing'
+                    : 'Standby'}
+                </span>
+              </div>
+              <EqBars
+                active={phase.channel === 'right' || phase.channel === 'stereo'}
+                count={14}
+                heightClass="h-14"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-1">
+            <div className="flex items-center justify-between gap-3 px-1">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                    phase.micDetectedTone
+                      ? 'bg-blue-500/35 text-blue-100'
+                      : 'bg-blue-500/20 text-blue-300'
+                  }`}
+                >
+                  {phase.micActive && (
+                    <span className="absolute inset-0 rounded-full bg-blue-400/40 animate-pulse-ring" />
+                  )}
+                  <Mic className="relative h-4 w-4" />
+                </div>
+                <span className="text-sm font-medium text-zinc-200 truncate">
+                  {phase.micNote}
+                </span>
+              </div>
+              <span className="text-xs font-semibold text-blue-300 tabular-nums whitespace-nowrap">
+                {phase.micActive
+                  ? `Level ${phase.micLevel}% · Peak ${phase.micPeak}%`
+                  : phase.freq}
+              </span>
+            </div>
+
+            {/* Center-mirrored live FFT visualizer (peaks glow in the middle) */}
+            <div className="flex items-center justify-center gap-1 h-16 px-1">
+              {phase.micBands.map((amp, i) => (
+                <span
+                  key={i}
+                  className={`w-2 rounded-full transition-all duration-75 ${
+                    phase.micActive
+                      ? amp > 40
+                        ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
+                        : 'bg-blue-500/45'
+                      : 'bg-white/10'
+                  }`}
+                  style={{ height: `${Math.max(12, amp)}%` }}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Live Camera Preview with Real Brightness / Blocked Detection */}
+      {phase.kind === 'camera' && (
+        <div
+          className={`relative overflow-hidden rounded-2xl bg-[#050811] aspect-video max-h-72 w-full mx-auto flex items-center justify-center shadow-[0_16px_50px_-12px_rgba(0,0,0,0.7)] ${
+            phase.blocked ? 'ring-2 ring-rose-500/60' : ''
+          }`}
+        >
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className={`h-full w-full object-cover -scale-x-100 ${phase.stream ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-blue-400/35 to-transparent animate-scan" />
+          <div className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-black/70 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-white tabular-nums">
+            <Camera className="h-3.5 w-3.5 text-blue-400" />
+            {phase.resolution}
+            {phase.brightness !== null ? ` · ${phase.brightness}% light` : ''}
+          </div>
+          {phase.blocked && (
+            <div className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500/90 px-3 py-1 text-xs font-semibold text-white">
+              <AlertTriangle className="h-3.5 w-3.5" /> Lens blocked / dark
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Interactive Real-Time Keyboard Verification */}
+      {phase.kind === 'keyboard' && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-center gap-2.5 text-xs font-semibold text-blue-300 tabular-nums">
+            <Keyboard className="h-4 w-4" />
+            {phase.pressedCodes.length} pressed · Press the softly glowing keys
+          </div>
+
+          <div className="space-y-2">
+            {KEY_ROWS.map((row, rIdx) => (
+              <div key={rIdx} className="flex justify-center gap-1.5">
+                {row.map((k) => {
+                  const isPressed = phase.pressedCodes.includes(k.code);
+                  const isTarget = !isPressed && phase.targetKey === k.code;
+                  return (
+                    <div
+                      key={k.code}
+                      className={`flex h-11 items-center justify-center rounded-xl text-xs font-semibold transition-all duration-150 ${
+                        k.wide ? 'w-56' : 'w-10 sm:w-12'
+                      } ${
+                        isPressed
+                          ? 'bg-blue-500 text-white shadow-[0_0_20px_-2px_rgba(59,130,246,0.8)]'
+                          : isTarget
+                            ? 'bg-blue-400/20 text-blue-200 ring-1 ring-blue-300/60 animate-pulse'
+                            : 'bg-white/[0.04] text-zinc-500'
+                      }`}
+                    >
+                      {k.label}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => phase.onFinish(false)}
+              className="rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 transition cursor-pointer"
+            >
+              Finish Keyboard Check ({phase.pressedCodes.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => phase.onFinish(true)}
+              className="rounded-xl bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.1] transition cursor-pointer"
+            >
+              Skip (Mark Issue)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Auto Hardware Detection */}
+      {phase.kind === 'battery' && (
+        <div className="flex flex-col items-center text-center gap-4 py-6">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-400">
+            <Cpu className="h-7 w-7 animate-pulse" />
+          </div>
+          <div className="space-y-1.5 max-w-md">
+            <div className="text-base font-semibold text-white">
+              {phase.stats ? 'Hardware profile detected' : 'Reading system sensors…'}
+            </div>
+            <div className="text-sm text-zinc-400">
+              {phase.stats
+                ? `${phase.stats.os} · ${phase.stats.browser} · ${phase.stats.gpu} · ${phase.stats.cpuThreads}`
+                : 'CPU threads, memory, WebGL graphics, battery, display & OS.'}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
