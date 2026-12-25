@@ -22,6 +22,7 @@ import {
   BatteryCharging,
 } from 'lucide-react';
 import { LogoMark } from './LogoMark';
+import { ReportQr } from './ReportQr';
 import {
   computeBuyScore,
   encodeProofUrl,
@@ -97,8 +98,10 @@ export function ReportCard({
     }
   };
 
+  const proofUrl = encodeProofUrl(results, stats, buyScore.score, meta);
+
   const shareReport = async () => {
-    const url = encodeProofUrl(results, stats, buyScore.score, meta);
+    const url = proofUrl;
     if (navigator.share) {
       try {
         await navigator.share({
@@ -149,51 +152,52 @@ export function ReportCard({
           </div>
         </div>
 
-        {/* Authenticity Seal: Fixed Device ID, Report ID, Public IP, SHA-256 Hash */}
+        {/* Authenticity Seal: Fixed Device ID, Report ID, Public IP, SHA-256 Hash + Designer Blue QR */}
         {meta && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-4 py-3 text-xs">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-zinc-300 tabular-nums">
-              <span
-                className="inline-flex items-center gap-1.5 font-semibold text-white"
-                title="Fixed ID derived from this device's hardware signature (same every run)"
-              >
-                {meta.verified ? (
-                  <ShieldCheck className="h-4 w-4 text-blue-400" />
-                ) : (
-                  <ShieldAlert className="h-4 w-4 text-rose-400" />
-                )}
-                {meta.deviceId}
-              </span>
-              <span className="text-zinc-400" title="Unique ID for this specific report">
-                Report{'\u2003'}
-                <span className="text-zinc-200 font-medium">{meta.reportId}</span>
-              </span>
-              {meta.publicIp && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/[0.03] px-4 py-3.5 text-xs">
+            <div className="flex-1 min-w-[220px] space-y-2">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-zinc-300 tabular-nums">
                 <span
-                  className="text-zinc-400"
-                  title="Public internet IP address where this test ran"
+                  className="inline-flex items-center gap-1.5 font-semibold text-white"
+                  title="Fixed ID derived from this device's hardware signature (same every run)"
                 >
-                  IP{'\u2003'}
-                  <span className="text-zinc-200 font-medium">{meta.publicIp}</span>
+                  {meta.verified ? (
+                    <ShieldCheck className="h-4 w-4 text-blue-400" />
+                  ) : (
+                    <ShieldAlert className="h-4 w-4 text-rose-400" />
+                  )}
+                  {meta.deviceId}
                 </span>
-              )}
-              <span
-                className="text-zinc-400"
-                title="SHA-256 tamper-check hash covering all results and hardware specs"
-              >
-                SHA-256{'\u2003'}
-                <span className="text-zinc-200 font-medium">{meta.hash}</span>
-              </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    meta.verified
+                      ? 'bg-blue-500/15 text-blue-300'
+                      : 'bg-rose-500/15 text-rose-300'
+                  }`}
+                >
+                  {meta.verified ? 'Integrity Verified' : 'Link Modified'}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-zinc-400 tabular-nums">
+                <span title="Unique ID for this specific report">
+                  Report{'\u2003'}
+                  <span className="text-zinc-200 font-medium">{meta.reportId}</span>
+                </span>
+                {meta.publicIp && (
+                  <span title="Public internet IP address where this test ran">
+                    IP{'\u2003'}
+                    <span className="text-zinc-200 font-medium">{meta.publicIp}</span>
+                  </span>
+                )}
+                <span title="SHA-256 tamper-check hash covering all results and hardware specs">
+                  SHA-256{'\u2003'}
+                  <span className="text-zinc-200 font-medium">{meta.hash}</span>
+                </span>
+              </div>
             </div>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                meta.verified
-                  ? 'bg-blue-500/15 text-blue-300'
-                  : 'bg-rose-500/15 text-rose-300'
-              }`}
-            >
-              {meta.verified ? 'Integrity Verified' : 'Link Modified'}
-            </span>
+
+            <ReportQr value={proofUrl} size={74} />
           </div>
         )}
 
