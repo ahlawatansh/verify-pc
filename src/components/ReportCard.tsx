@@ -149,25 +149,38 @@ export function ReportCard({
           </div>
         </div>
 
-        {/* Authenticity Seal: Report ID, Public IP, SHA-256 Hash */}
+        {/* Authenticity Seal: Fixed Device ID, Report ID, Public IP, SHA-256 Hash */}
         {meta && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-4 py-3 text-xs">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-zinc-300 tabular-nums">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+              <span
+                className="inline-flex items-center gap-1.5 font-semibold text-white"
+                title="Fixed ID derived from this device's hardware signature (same every run)"
+              >
                 {meta.verified ? (
                   <ShieldCheck className="h-4 w-4 text-blue-400" />
                 ) : (
                   <ShieldAlert className="h-4 w-4 text-rose-400" />
                 )}
-                {meta.reportId}
+                {meta.deviceId}
+              </span>
+              <span className="text-zinc-400" title="Unique ID for this specific report">
+                Report{'\u2003'}
+                <span className="text-zinc-200 font-medium">{meta.reportId}</span>
               </span>
               {meta.publicIp && (
-                <span className="text-zinc-400">
+                <span
+                  className="text-zinc-400"
+                  title="Public internet IP address where this test ran"
+                >
                   IP{'\u2003'}
                   <span className="text-zinc-200 font-medium">{meta.publicIp}</span>
                 </span>
               )}
-              <span className="text-zinc-400">
+              <span
+                className="text-zinc-400"
+                title="SHA-256 tamper-check hash covering all results and hardware specs"
+              >
                 SHA-256{'\u2003'}
                 <span className="text-zinc-200 font-medium">{meta.hash}</span>
               </span>

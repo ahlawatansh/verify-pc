@@ -11,6 +11,7 @@ export interface BuyScoreResult {
 
 export interface ReportMeta {
   reportId: string;
+  deviceId: string;
   timestamp: string;
   publicIp: string | null;
   hash: string;
@@ -151,16 +152,58 @@ export async function computeIntegrityHash(
   }
 }
 
+export async function computeDeviceId(stats: DeviceStats | null): Promise<string> {
+  // Stable hardware-only signature (excludes timestamp, IP, and test results)
+  // so every run on this same device generates the exact same Device ID.
+  const stable = stats
+    ? JSON.stringify({
+        os: stats.os,
+        cpu: stats.cpuThreads,
+        ram: stats.ram,
+        gpu: stats.gpu,
+        scr: stats.screen,
+        hdr: stats.hdr,
+        tz: stats.timezone,
+      })
+    : JSON.stringify({
+        ua: navigator.platform || '',
+        cpu: navigator.hardwareConcurrency || 0,
+        scr: `${window.screen.width}x${window.screen.height}x${window.screen.colorDepth}`,
+        dpr: window.devicePixelRatio || 1,
+      });
+
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(stable));
+    const hex = Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
+    return `DEV-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+  } catch {
+    let h = 2166136261;
+    for (let i = 0; i < stable.length; i++) {
+      h ^= stable.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    const hex = (h >>> 0).toString(16).padStart(8, '0').toUpperCase();
+    return `DEV-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+  }
+}
+
 export async function createReportMeta(
   results: ResultsMap,
   stats: DeviceStats | null,
   publicIp: string | null,
   timestamp = new Date().toISOString(),
 ): Promise<ReportMeta> {
-  const hash = await computeIntegrityHash(results, stats, timestamp, publicIp);
+  const [hash, deviceId] = await Promise.all([
+    computeIntegrityHash(results, stats, timestamp, publicIp),
+    computeDeviceId(stats),
+  ]);
   const reportId = `OTC-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
   return {
     reportId,
+    deviceId,
     timestamp,
     publicIp,
     hash,
@@ -270,12 +313,15 @@ export async function decodeProofFromHash(): Promise<{
       };
     }
 
-    const expected = await computeIntegrityHash(
-      results,
-      parsed.hw ?? null,
-      parsed.d,
-      parsed.ip ?? null,
-    );
+    const [expected, deviceId] = await Promise.all([
+      computeIntegrityHash(
+        results,
+        parsed.hw ?? null,
+        parsed.d,
+        parsed.ip ?? null,
+      ),
+      computeDeviceId(parsed.hw ?? null),
+    ]);
     const verified = parsed.h ? parsed.h === expected : false;
     const displayHash = parsed.h || expected;
 
@@ -284,6 +330,7 @@ export async function decodeProofFromHash(): Promise<{
       stats: parsed.hw ?? null,
       meta: {
         reportId: `OTC-${displayHash.slice(0, 4)}-${displayHash.slice(4, 8)}`,
+        deviceId,
         timestamp: parsed.d,
         publicIp: parsed.ip ?? null,
         hash: displayHash,
