@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "html-to-image": "^1.11.13",
     "lucide-react": "^0.511.0",
     "qrcode": "^1.5.4",

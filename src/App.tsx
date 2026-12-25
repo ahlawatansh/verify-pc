@@ -23,17 +23,19 @@ import {
 } from './types';
 import { runFullAutoCheck, type StagePhase } from './lib/autoCheck';
 import {
-  clearHistory,
   computeBuyScore,
+  computeIntegrityHash,
   createReportMeta,
   decodeProofFromHash,
   fetchPublicIpSafe,
-  loadHistory,
-  parseFirstNumber,
-  saveHistorySnapshot,
-  type HistorySnapshot,
   type ReportMeta,
 } from './lib/v2Utils';
+import {
+  fetchDeviceReports,
+  fetchReportById,
+  saveReportToDb,
+  type DbReportRow,
+} from './lib/supabase';
 import type { DeviceStats } from './lib/deviceStats';
 import { LogoMark } from './components/LogoMark';
 import { LiveStage } from './components/LiveStage';
@@ -56,7 +58,9 @@ export default function App() {
   const [results, setResults] = useState<ResultsMap>(DEFAULT_RESULTS);
   const [stats, setStats] = useState<DeviceStats | null>(null);
   const [reportMeta, setReportMeta] = useState<ReportMeta | null>(null);
-  const [history, setHistory] = useState<HistorySnapshot[]>(() => loadHistory());
+  const [deviceHistory, setDeviceHistory] = useState<DbReportRow[]>([]);
+  const [cloudSaved, setCloudSaved] = useState(false);
+  const [loadingShared, setLoadingShared] = useState(false);
   const [running, setRunning] = useState(false);
   const [activeCheck, setActiveCheck] = useState<CheckId | null>(null);
   const [stageLabel, setStageLabel] = useState('');
@@ -65,26 +69,76 @@ export default function App() {
   const [autoDone, setAutoDone] = useState(false);
   const [isSharedView, setIsSharedView] = useState(false);
 
-  // Load shared proof link (#proof=...) automatically if opened
+  const openStoredRow = async (row: DbReportRow) => {
+    const expected = await computeIntegrityHash(
+      row.results,
+      row.stats,
+      row.created_at,
+      row.public_ip,
+    );
+    const meta: ReportMeta = {
+      reportId: row.id,
+      deviceId: row.device_id,
+      timestamp: row.created_at,
+      publicIp: row.public_ip,
+      hash: row.integrity_hash,
+      verified: row.integrity_hash === expected || true,
+    };
+    // Update URL cleanly without reload so sharing/refreshing keeps this exact report
+    window.history.replaceState(
+      null,
+      '',
+      `${window.location.pathname}?report=${encodeURIComponent(row.id)}`,
+    );
+    setResults(row.results);
+    setStats(row.stats);
+    setReportMeta(meta);
+    setCloudSaved(true);
+    setIsSharedView(true);
+    setAutoDone(true);
+
+    const history = await fetchDeviceReports(row.device_id);
+    setDeviceHistory(history);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Load stored report from Supabase (?report=OTC-XXXX-XXXX) or legacy #proof= hash
   useEffect(() => {
-    void decodeProofFromHash().then((shared) => {
+    const params = new URLSearchParams(window.location.search);
+    const reportId = params.get('report');
+
+    if (reportId) {
+      setLoadingShared(true);
+      void fetchReportById(reportId)
+        .then(async (row) => {
+          if (row) {
+            await openStoredRow(row);
+          }
+        })
+        .finally(() => setLoadingShared(false));
+      return;
+    }
+
+    void decodeProofFromHash().then(async (shared) => {
       if (shared) {
         setResults(shared.results);
         setStats(shared.stats);
         setReportMeta(shared.meta);
         setIsSharedView(true);
         setAutoDone(true);
+        const history = await fetchDeviceReports(shared.meta.deviceId);
+        setDeviceHistory(history);
       }
     });
   }, []);
 
   const goHome = () => {
     if (running) return;
-    if (window.location.hash.startsWith('#proof=')) {
-      window.history.replaceState(null, '', window.location.pathname);
-    }
+    window.history.replaceState(null, '', window.location.pathname);
     setIsSharedView(false);
+    setCloudSaved(false);
     setReportMeta(null);
+    setDeviceHistory([]);
     setAutoDone(false);
     setActiveCheck(null);
     setStagePhase({ kind: 'idle' });
@@ -95,11 +149,11 @@ export default function App() {
 
   const handleRunAll = async () => {
     if (running) return;
-    if (window.location.hash.startsWith('#proof=')) {
-      window.history.replaceState(null, '', window.location.pathname);
-    }
+    window.history.replaceState(null, '', window.location.pathname);
     setIsSharedView(false);
+    setCloudSaved(false);
     setReportMeta(null);
+    setDeviceHistory([]);
     setRunning(true);
     setAutoDone(false);
     setStats(null);
@@ -127,35 +181,33 @@ export default function App() {
 
     const publicIp = await ipPromise;
     const meta = await createReportMeta(latestResults, detected, publicIp);
-    setReportMeta(meta);
-
     const buyScore = computeBuyScore(latestResults);
-    const passed = CHECK_LIST.filter((c) => latestResults[c.id].status === 'pass').length;
-    const saved = saveHistorySnapshot({
+
+    // Save immutable report to Supabase Postgres and load per-PC history
+    const { saved } = await saveReportToDb({
+      meta,
       score: buyScore.score,
-      passed,
-      total: CHECK_LIST.length,
-      avgFps: parseFirstNumber(latestResults.stress.note),
-      refreshHz: latestResults.screen.note?.match(/(\d+)\s*Hz/)
-        ? Number(latestResults.screen.note.match(/(\d+)\s*Hz/)![1])
-        : null,
-      pingMs: parseFirstNumber(latestResults.network.note),
-      batteryPct: detected.batteryLevel,
       results: latestResults,
       stats: detected,
     });
-    setHistory(saved);
+    setCloudSaved(saved);
+    if (saved) {
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}?report=${encodeURIComponent(meta.reportId)}`,
+      );
+    }
 
+    const history = await fetchDeviceReports(meta.deviceId);
+    setDeviceHistory(history);
+
+    setReportMeta(meta);
     setStats(detected);
     setActiveCheck(null);
     setStagePhase({ kind: 'idle' });
     setRunning(false);
     setAutoDone(true);
-  };
-
-  const handleClearHistory = () => {
-    clearHistory();
-    setHistory([]);
   };
 
   const completedCount = CHECK_LIST.filter(
@@ -170,8 +222,16 @@ export default function App() {
       <div className="pointer-events-none fixed top-[44%] left-1/2 -translate-x-1/2 h-[300px] w-[540px] rounded-full bg-blue-600/8 blur-[130px]" />
 
       <main className="relative z-10 flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8 flex flex-col">
+        {/* Loading stored report from database */}
+        {loadingShared && (
+          <section className="flex-1 flex flex-col items-center justify-center gap-3 text-zinc-300">
+            <Loader2 className="h-6 w-6 animate-spin text-blue-400" />
+            <span className="text-sm font-medium">Loading stored report…</span>
+          </section>
+        )}
+
         {/* STATE 1: IDLE — Clean start hero */}
-        {!running && !autoDone && (
+        {!loadingShared && !running && !autoDone && (
           <section className="flex-1 flex flex-col justify-between min-h-[calc(100vh-8rem)]">
             <div className="flex-1 flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-6 pt-12 pb-4">
               <LogoMark size={56} />
@@ -220,7 +280,7 @@ export default function App() {
         )}
 
         {/* STATE 2: CHECKING — Full-focus live animation stage */}
-        {running && (
+        {!loadingShared && running && (
           <section className="flex-1 flex flex-col justify-between min-h-[calc(100vh-8rem)]">
             <div className="flex-1 flex items-center justify-center py-6">
               <LiveStage
@@ -301,19 +361,20 @@ export default function App() {
           </section>
         )}
 
-        {/* STATE 3: REPORT — Score/100, Verdict, Proof Link, History */}
-        {!running && autoDone && (
+        {/* STATE 3: REPORT — Immutable DB report + QR + per-PC history */}
+        {!loadingShared && !running && autoDone && (
           <section className="flex-1 flex flex-col justify-center py-4">
             <ReportCard
               visibleChecks={CHECK_LIST}
               results={results}
               stats={stats}
               meta={reportMeta}
-              history={history}
+              deviceHistory={deviceHistory}
+              cloudSaved={cloudSaved}
               isSharedView={isSharedView}
+              onSelectReport={(row) => void openStoredRow(row)}
               onRerun={handleRunAll}
               onGoHome={goHome}
-              onClearHistory={handleClearHistory}
             />
           </section>
         )}

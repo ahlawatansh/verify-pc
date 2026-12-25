@@ -9,7 +9,8 @@ import {
   ShieldCheck,
   ShieldAlert,
   History,
-  Trash2,
+  Cloud,
+  Lock,
   Mic,
   Camera,
   Volume2,
@@ -23,12 +24,8 @@ import {
 } from 'lucide-react';
 import { LogoMark } from './LogoMark';
 import { ReportQr } from './ReportQr';
-import {
-  computeBuyScore,
-  encodeProofUrl,
-  type HistorySnapshot,
-  type ReportMeta,
-} from '../lib/v2Utils';
+import { computeBuyScore, encodeProofUrl, type ReportMeta } from '../lib/v2Utils';
+import { buildShortReportUrl, type DbReportRow } from '../lib/supabase';
 import type { DeviceStats } from '../lib/deviceStats';
 import type { CheckId, CheckMeta, ResultsMap } from '../types';
 
@@ -37,11 +34,12 @@ interface ReportCardProps {
   results: ResultsMap;
   stats: DeviceStats | null;
   meta: ReportMeta | null;
-  history: HistorySnapshot[];
+  deviceHistory: DbReportRow[];
+  cloudSaved: boolean;
   isSharedView?: boolean;
+  onSelectReport: (row: DbReportRow) => void;
   onRerun: () => void;
   onGoHome: () => void;
-  onClearHistory: () => void;
 }
 
 const ICON_MAP: Record<CheckId, React.ReactNode> = {
@@ -62,11 +60,12 @@ export function ReportCard({
   results,
   stats,
   meta,
-  history,
+  deviceHistory,
+  cloudSaved,
   isSharedView = false,
+  onSelectReport,
   onRerun,
   onGoHome,
-  onClearHistory,
 }: ReportCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -80,6 +79,12 @@ export function ReportCard({
       })
     : new Date().toLocaleDateString();
 
+  // Short clean read-only database URL when saved to Supabase; fallback to encoded hash if offline
+  const shareUrl =
+    meta && (cloudSaved || isSharedView)
+      ? buildShortReportUrl(meta.reportId)
+      : encodeProofUrl(results, stats, buyScore.score, meta);
+
   const downloadPng = async () => {
     if (!cardRef.current) return;
     setDownloading(true);
@@ -90,7 +95,7 @@ export function ReportCard({
         backgroundColor: '#020308',
       });
       const link = document.createElement('a');
-      link.download = `onetabcheck-report-${buyScore.score}.png`;
+      link.download = `onetabcheck-${meta?.reportId || buyScore.score}.png`;
       link.href = dataUrl;
       link.click();
     } finally {
@@ -98,24 +103,21 @@ export function ReportCard({
     }
   };
 
-  const proofUrl = encodeProofUrl(results, stats, buyScore.score, meta);
-
   const shareReport = async () => {
-    const url = proofUrl;
     if (navigator.share) {
       try {
         await navigator.share({
           title: `OneTabCheck Report (${buyScore.score}/100)`,
-          text: `My device scored ${buyScore.score}/100 on OneTabCheck.`,
-          url,
+          text: `Read-only diagnostic report for ${meta?.deviceId || 'this device'}.`,
+          url: shareUrl,
         });
         return;
       } catch {
-        // user cancelled or share unavailable — fallback to copy
+        // user cancelled or unavailable — fallback to copy
       }
     }
     try {
-      await navigator.clipboard.writeText(url);
+      await navigator.clipboard.writeText(shareUrl);
       setShared(true);
       setTimeout(() => setShared(false), 2000);
     } catch {
@@ -126,7 +128,7 @@ export function ReportCard({
   return (
     <div className="w-full space-y-7">
       <div ref={cardRef} className="space-y-7 py-2">
-        {/* Report Title + Score/100 Verdict */}
+        {/* Report Title + Score */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <button
             type="button"
@@ -139,7 +141,7 @@ export function ReportCard({
                 OneTabCheck Report
               </h1>
               <p className="text-xs sm:text-sm text-zinc-400">
-                {isSharedView ? 'Shared Proof Snapshot' : 'Full System Diagnostic'}
+                {isSharedView ? 'Read-Only Stored Report' : 'Full System Diagnostic'}
                 {'\u2003'}
                 {formattedTime}
               </p>
@@ -152,11 +154,11 @@ export function ReportCard({
           </div>
         </div>
 
-        {/* Authenticity Seal: Fixed Device ID, Report ID, Public IP, SHA-256 Hash + Designer Blue QR */}
+        {/* Authenticity Seal: Fixed Device ID, Report ID, Public IP, SHA-256 + Clean Scannable QR */}
         {meta && (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/[0.03] px-4 py-3.5 text-xs">
             <div className="flex-1 min-w-[220px] space-y-2">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-zinc-300 tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-zinc-300 tabular-nums">
                 <span
                   className="inline-flex items-center gap-1.5 font-semibold text-white"
                   title="Fixed ID derived from this device's hardware signature (same every run)"
@@ -168,19 +170,28 @@ export function ReportCard({
                   )}
                   {meta.deviceId}
                 </span>
+
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
                     meta.verified
                       ? 'bg-blue-500/15 text-blue-300'
                       : 'bg-rose-500/15 text-rose-300'
                   }`}
                 >
-                  {meta.verified ? 'Integrity Verified' : 'Link Modified'}
+                  <Lock className="h-3 w-3" />
+                  {meta.verified ? 'Read-Only Verified' : 'Link Modified'}
                 </span>
+
+                {cloudSaved && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
+                    <Cloud className="h-3 w-3 text-blue-400" />
+                    Saved to DB
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-zinc-400 tabular-nums">
-                <span title="Unique ID for this specific report">
+                <span title="Unique ID for this stored report">
                   Report{'\u2003'}
                   <span className="text-zinc-200 font-medium">{meta.reportId}</span>
                 </span>
@@ -197,7 +208,7 @@ export function ReportCard({
               </div>
             </div>
 
-            <ReportQr value={proofUrl} size={96} />
+            <ReportQr value={shareUrl} size={96} />
           </div>
         )}
 
@@ -305,7 +316,7 @@ export function ReportCard({
         </div>
       </div>
 
-      {/* Actions */}
+      {/* Compact Actions */}
       <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
@@ -340,45 +351,43 @@ export function ReportCard({
         </button>
       </div>
 
-      {/* Local Check History */}
-      {!isSharedView && history.length > 1 && (
+      {/* Per-PC Previous Reports fetched live from Supabase Postgres */}
+      {deviceHistory.length > 1 && (
         <div className="space-y-3 border-t border-white/10 pt-6">
-          <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              <History className="h-3.5 w-3.5 text-blue-400" />
-              Recent Runs ({history.length})
-            </div>
-            <button
-              type="button"
-              onClick={onClearHistory}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08] transition cursor-pointer"
-            >
-              <Trash2 className="h-3 w-3" /> Clear
-            </button>
+          <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            <History className="h-3.5 w-3.5 text-blue-400" />
+            Previous Reports for {meta?.deviceId} ({deviceHistory.length})
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-            {history.slice(0, 4).map((h, i) => (
-              <div
-                key={h.id}
-                className={`rounded-xl px-3.5 py-2.5 space-y-1 ${
-                  i === 0 ? 'bg-blue-500/12' : 'bg-white/[0.03]'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-white tabular-nums">
-                    {h.score}/100
-                  </span>
-                  <span className="text-[11px] text-zinc-500 tabular-nums">
-                    {i === 0 ? 'Latest' : new Date(h.timestamp).toLocaleDateString()}
-                  </span>
-                </div>
-                <div className="text-[11px] text-zinc-400 tabular-nums">
-                  {h.passed}/{h.total} OK
-                  {h.avgFps !== null ? `\u2003${h.avgFps} FPS` : ''}
-                  {h.pingMs !== null ? `\u2003${h.pingMs} ms` : ''}
-                </div>
-              </div>
-            ))}
+            {deviceHistory.slice(0, 8).map((row) => {
+              const isCurrent = row.id === meta?.reportId;
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => onSelectReport(row)}
+                  className={`rounded-xl px-3.5 py-2.5 text-left space-y-1 transition cursor-pointer ${
+                    isCurrent
+                      ? 'bg-blue-500/18 ring-1 ring-blue-400/40'
+                      : 'bg-white/[0.03] hover:bg-white/[0.07]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-white tabular-nums">
+                      {row.score}/100
+                    </span>
+                    <span className="text-[11px] text-zinc-400 tabular-nums">
+                      {isCurrent
+                        ? 'Viewing'
+                        : new Date(row.created_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-zinc-400 truncate tabular-nums">
+                    {row.id}
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
