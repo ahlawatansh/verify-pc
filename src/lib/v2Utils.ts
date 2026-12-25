@@ -200,7 +200,7 @@ export async function createReportMeta(
     computeIntegrityHash(results, stats, timestamp, publicIp),
     computeDeviceId(stats),
   ]);
-  const reportId = `SPC-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
+  const reportId = `VPC-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
   return {
     reportId,
     deviceId,
@@ -329,7 +329,7 @@ export async function decodeProofFromHash(): Promise<{
       results,
       stats: parsed.hw ?? null,
       meta: {
-        reportId: `SPC-${displayHash.slice(0, 4)}-${displayHash.slice(4, 8)}`,
+        reportId: `VPC-${displayHash.slice(0, 4)}-${displayHash.slice(4, 8)}`,
         deviceId,
         timestamp: parsed.d,
         publicIp: parsed.ip ?? null,

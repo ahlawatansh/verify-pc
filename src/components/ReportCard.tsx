@@ -95,7 +95,7 @@ export function ReportCard({
         backgroundColor: '#020308',
       });
       const link = document.createElement('a');
-      link.download = `specproof-${meta?.reportId || buyScore.score}.png`;
+      link.download = `verifypc-${meta?.reportId || buyScore.score}.png`;
       link.href = dataUrl;
       link.click();
     } finally {
@@ -107,7 +107,7 @@ export function ReportCard({
     if (navigator.share) {
       try {
         await navigator.share({
-          title: `SpecProof Report (${buyScore.score}/100)`,
+          title: `VerifyPC Report (${buyScore.score}/100)`,
           text: `Read-only diagnostic report for ${meta?.deviceId || 'this system'}.`,
           url: shareUrl,
         });
@@ -137,8 +137,12 @@ export function ReportCard({
           >
             <LogoMark size={40} />
             <div>
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
-                SpecProof Report
+              <h1 className="text-xl sm:text-2xl tracking-tight font-display flex items-center gap-1.5">
+                <span>
+                  <span className="font-medium text-zinc-100">Verify</span>
+                  <span className="font-extrabold text-blue-400">PC</span>
+                </span>
+                <span className="font-semibold text-zinc-300">Report</span>
               </h1>
               <p className="text-xs sm:text-sm text-zinc-400">
                 {isSharedView ? 'Read-Only Stored Report' : 'Full System Diagnostic'}

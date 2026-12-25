@@ -389,7 +389,10 @@ export default function App() {
             className="flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
           >
             <LogoMark size={20} />
-            <span className="font-medium text-zinc-300 font-display">SpecProof</span>
+            <span className="tracking-tight font-display text-sm">
+              <span className="font-medium text-zinc-200">Verify</span>
+              <span className="font-extrabold text-blue-400">PC</span>
+            </span>
           </button>
           <span>Real-time browser diagnostics.</span>
         </div>
