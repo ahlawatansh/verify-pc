@@ -389,9 +389,11 @@ export default function App() {
             className="flex items-center gap-2 hover:opacity-85 transition cursor-pointer"
           >
             <LogoMark size={20} />
-            <span className="tracking-tight font-display text-sm">
+            <span className="inline-flex items-center gap-1 tracking-tight font-display text-sm">
               <span className="font-medium text-zinc-200">Verify</span>
-              <span className="font-extrabold text-blue-400">PC</span>
+              <span className="inline-flex items-center justify-center rounded-[5px] border border-blue-400/50 bg-blue-500/15 px-1 py-0.5 text-[11px] leading-none font-extrabold text-blue-400 shadow-[inset_0_-1px_0_rgba(59,130,246,0.35)]">
+                PC
+              </span>
             </span>
           </button>
           <span>Real-time browser diagnostics.</span>

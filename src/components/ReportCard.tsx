@@ -137,10 +137,12 @@ export function ReportCard({
           >
             <LogoMark size={40} />
             <div>
-              <h1 className="text-xl sm:text-2xl tracking-tight font-display flex items-center gap-1.5">
-                <span>
+              <h1 className="text-xl sm:text-2xl tracking-tight font-display flex items-center gap-2">
+                <span className="inline-flex items-center gap-1">
                   <span className="font-medium text-zinc-100">Verify</span>
-                  <span className="font-extrabold text-blue-400">PC</span>
+                  <span className="inline-flex items-center justify-center rounded-md border border-blue-400/50 bg-blue-500/15 px-1.5 py-0.5 text-[0.78em] leading-none font-extrabold text-blue-400 shadow-[inset_0_-1px_0_rgba(59,130,246,0.35)]">
+                    PC
+                  </span>
                 </span>
                 <span className="font-semibold text-zinc-300">Report</span>
               </h1>
