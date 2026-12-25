@@ -41,16 +41,16 @@ interface ReportCardProps {
 }
 
 const ICON_MAP: Record<CheckId, React.ReactNode> = {
-  network: <Wifi className="h-4 w-4 text-blue-400" />,
-  screen: <Monitor className="h-4 w-4 text-blue-400" />,
-  speaker: <Volume2 className="h-4 w-4 text-blue-400" />,
-  mic: <Mic className="h-4 w-4 text-blue-400" />,
-  camera: <Camera className="h-4 w-4 text-blue-400" />,
-  keyboard: <Keyboard className="h-4 w-4 text-blue-400" />,
-  trackpad: <MousePointer2 className="h-4 w-4 text-blue-400" />,
-  storage: <HardDrive className="h-4 w-4 text-blue-400" />,
-  stress: <Gauge className="h-4 w-4 text-blue-400" />,
-  battery: <BatteryCharging className="h-4 w-4 text-blue-400" />,
+  network: <Wifi className="h-4 w-4" />,
+  screen: <Monitor className="h-4 w-4" />,
+  speaker: <Volume2 className="h-4 w-4" />,
+  mic: <Mic className="h-4 w-4" />,
+  camera: <Camera className="h-4 w-4" />,
+  keyboard: <Keyboard className="h-4 w-4" />,
+  trackpad: <MousePointer2 className="h-4 w-4" />,
+  storage: <HardDrive className="h-4 w-4" />,
+  stress: <Gauge className="h-4 w-4" />,
+  battery: <BatteryCharging className="h-4 w-4" />,
 };
 
 export function ReportCard({
@@ -215,7 +215,9 @@ export function ReportCard({
                   <div className="flex items-start gap-3 min-w-0">
                     <div
                       className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                        ok ? 'bg-blue-500/15' : 'bg-rose-500/15'
+                        ok
+                          ? 'bg-blue-500/15 text-blue-400'
+                          : 'bg-rose-500/15 text-rose-400'
                       }`}
                     >
                       {ICON_MAP[c.id]}
