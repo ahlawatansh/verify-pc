@@ -77,13 +77,6 @@ export function ReportCard({
     ? new Date(sharedDate).toLocaleDateString()
     : new Date().toLocaleDateString();
 
-  const toneBadgeClass =
-    buyScore.tone === 'good'
-      ? 'bg-blue-500/20 text-blue-200'
-      : buyScore.tone === 'warn'
-        ? 'bg-amber-500/20 text-amber-200'
-        : 'bg-rose-500/20 text-rose-200';
-
   const downloadPng = async () => {
     if (!cardRef.current) return;
     setDownloading(true);
@@ -166,25 +159,11 @@ export function ReportCard({
             </div>
           </button>
 
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <div className="text-2xl sm:text-3xl font-bold tracking-tight text-white tabular-nums leading-none">
-                {buyScore.score}
-                <span className="text-sm font-medium text-zinc-500">/100</span>
-              </div>
-              <div className="mt-1 text-[11px] text-zinc-400 tabular-nums">
-                {passed}/{visibleChecks.length} OK
-                {failed > 0 ? ` · ${failed} issue${failed > 1 ? 's' : ''}` : ''}
-              </div>
-            </div>
-            <span className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${toneBadgeClass}`}>
-              {buyScore.verdict}
-            </span>
+          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-white tabular-nums leading-none">
+            {buyScore.score}
+            <span className="text-base font-medium text-zinc-500">/100</span>
           </div>
         </div>
-
-        {/* Verdict Summary Line */}
-        <p className="text-sm text-zinc-300 -mt-3">{buyScore.summary}</p>
 
         {/* Auto-detected Hardware Stats */}
         {stats && (
