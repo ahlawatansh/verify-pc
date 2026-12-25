@@ -33,6 +33,15 @@ export type StagePhase =
       micNote: string;
     }
   | {
+      kind: 'micOnly';
+      micLevel: number;
+      micPeak: number;
+      micBands: number[];
+      heard: boolean;
+      secondsLeft: number;
+      micLabel: string;
+    }
+  | {
       kind: 'camera';
       stream: MediaStream | null;
       resolution: string;
@@ -524,7 +533,108 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   const stereoHeard = stereoHits >= 2;
   const sweepHeard = sweepHits >= 2;
 
-  // Strict real-time speaker + per-channel diagnosis
+  const totalHits = leftHits + rightHits + stereoHits + sweepHits;
+  let verifiedMic = !micDenied && totalHits >= 3;
+  let micVoiceConfirmed = false;
+
+  // If mic heard NO speaker audio (e.g. speakers muted or headphones plugged in),
+  // run a dedicated 3.5-second voice/clap check to isolate Speaker vs Microphone fault!
+  if (!micDenied && !verifiedMic) {
+    cb.onStart(
+      'mic',
+      'Checking Microphone Separately',
+      'Speakers were silent to the mic. Say "Hello" or clap now to verify the microphone itself.',
+    );
+
+    let isoStream: MediaStream | null = null;
+    let isoCtx: AudioContext | null = null;
+    let isoPeak = 0;
+    let isoVoiceHits = 0;
+
+    try {
+      isoStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: false,
+          autoGainControl: true,
+        },
+      });
+      const track = isoStream.getAudioTracks()[0];
+      const label = track?.label || micLabel;
+      isoCtx = new AudioContext();
+      await isoCtx.resume().catch(() => {});
+      const src = isoCtx.createMediaStreamSource(isoStream);
+      const isoAnalyser = isoCtx.createAnalyser();
+      isoAnalyser.fftSize = 256;
+      isoAnalyser.smoothingTimeConstant = 0.55;
+      src.connect(isoAnalyser);
+
+      const fData = new Uint8Array(isoAnalyser.frequencyBinCount);
+      const tData = new Uint8Array(isoAnalyser.frequencyBinCount);
+      const endIso = performance.now() + 3500;
+
+      while (performance.now() < endIso) {
+        isoAnalyser.getByteTimeDomainData(tData);
+        isoAnalyser.getByteFrequencyData(fData);
+
+        let sum = 0;
+        for (let i = 0; i < tData.length; i++) {
+          const v = (tData[i] - 128) / 128;
+          sum += v * v;
+        }
+        const lvl = Math.min(100, Math.round(Math.sqrt(sum / tData.length) * 420));
+        if (lvl > isoPeak) isoPeak = lvl;
+
+        const half: number[] = [];
+        const usable = Math.min(fData.length, 48);
+        for (let i = 0; i < 15; i++) {
+          const s = Math.floor((i / 15) * usable);
+          const e = Math.max(s + 1, Math.floor(((i + 1) / 15) * usable));
+          let m = 0;
+          for (let b = s; b < e; b++) if (fData[b] > m) m = fData[b];
+          half.push(Math.max(10, Math.min(100, Math.round((m / 200) * 100))));
+        }
+
+        const heardNow = lvl >= 10;
+        if (heardNow) isoVoiceHits++;
+        const secs = Math.max(0, (endIso - performance.now()) / 1000);
+
+        cb.onPhase({
+          kind: 'micOnly',
+          micLevel: lvl,
+          micPeak: isoPeak,
+          micBands: [...half.slice().reverse(), ...half],
+          heard: isoVoiceHits >= 2,
+          secondsLeft: Math.ceil(secs),
+          micLabel: label,
+        });
+
+        if (isoVoiceHits >= 4) {
+          micVoiceConfirmed = true;
+          peak = Math.max(peak, isoPeak);
+          await sleep(280);
+          break;
+        }
+        await sleep(60);
+      }
+
+      if (isoVoiceHits >= 3) {
+        micVoiceConfirmed = true;
+        peak = Math.max(peak, isoPeak);
+      }
+    } catch {
+      // keep verifiedMic false
+    } finally {
+      isoStream?.getTracks().forEach((t) => t.stop());
+      await isoCtx?.close().catch(() => {});
+    }
+
+    if (micVoiceConfirmed) {
+      verifiedMic = true;
+    }
+  }
+
+  // Re-label speaker result accurately if mic passed on voice while speakers stayed silent
   if (!speakerOk) {
     cb.onResult({
       id: 'speaker',
@@ -561,6 +671,12 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
       status: 'fail',
       note: 'L/R channels weak or unbalanced',
     });
+  } else if (micVoiceConfirmed) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'fail',
+      note: 'Speakers muted or faulty (mic works)',
+    });
   } else {
     cb.onResult({
       id: 'speaker',
@@ -569,9 +685,6 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     });
   }
 
-  const totalHits = leftHits + rightHits + stereoHits + sweepHits;
-  const verifiedMic = !micDenied && totalHits >= 3;
-
   if (micDenied) {
     cb.onResult({ id: 'mic', status: 'fail', note: 'Permission denied or no mic' });
   } else if (!verifiedMic) {
@@ -579,6 +692,12 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
       id: 'mic',
       status: 'fail',
       note: 'No sound detected',
+    });
+  } else if (micVoiceConfirmed) {
+    cb.onResult({
+      id: 'mic',
+      status: 'pass',
+      note: `${micLabel}\u2003Voice verified\u2003Peak ${peak}%`,
     });
   } else {
     const chList = [

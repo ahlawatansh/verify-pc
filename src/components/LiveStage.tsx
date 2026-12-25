@@ -295,6 +295,48 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         </div>
       )}
 
+      {/* Dedicated Fallback Microphone Check (isolates Speaker vs Mic fault) */}
+      {phase.kind === 'micOnly' && (
+        <div className="space-y-5 max-w-xl mx-auto">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div
+                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                  phase.heard
+                    ? 'bg-blue-500/35 text-blue-100'
+                    : 'bg-blue-500/20 text-blue-300'
+                }`}
+              >
+                <span className="absolute inset-0 rounded-full bg-blue-400/35 animate-pulse-ring" />
+                <Mic className="relative h-4 w-4" />
+              </div>
+              <span className="text-sm font-medium text-zinc-200 truncate">
+                {phase.heard
+                  ? `Voice detected on ${phase.micLabel}`
+                  : 'Say "Hello" or clap loudly…'}
+              </span>
+            </div>
+            <span className="text-xs font-semibold text-blue-300 tabular-nums whitespace-nowrap">
+              {phase.secondsLeft}s left{'\u2003'}Peak {phase.micPeak}%
+            </span>
+          </div>
+
+          <div className="flex items-center justify-center gap-1 h-20 px-1">
+            {phase.micBands.map((amp, i) => (
+              <span
+                key={i}
+                className={`w-2 rounded-full transition-all duration-75 ${
+                  amp > 38
+                    ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
+                    : 'bg-blue-500/45'
+                }`}
+                style={{ height: `${Math.max(12, amp)}%` }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* 5. Live Camera Preview */}
       {phase.kind === 'camera' && (
         <div
