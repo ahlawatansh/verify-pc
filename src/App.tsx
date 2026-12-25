@@ -396,7 +396,7 @@ export default function App() {
               </span>
             </span>
           </button>
-          <span>Keep volume ~50% &amp; unmuted for speaker checks.</span>
+          <span>Unmute your mic &amp; clean device camera.</span>
         </div>
       </footer>
     </div>
