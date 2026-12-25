@@ -160,7 +160,6 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
             className="relative h-40 w-full overflow-hidden rounded-2xl transition-colors duration-500 flex items-center justify-center shadow-[0_16px_50px_-12px_rgba(0,0,0,0.65)]"
             style={{ backgroundColor: phase.colorHex }}
           >
-            <div className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-pixel-sweep" />
             <div className="relative rounded-full bg-black/65 backdrop-blur-md px-5 py-2 text-sm font-semibold text-white flex items-center gap-2 tabular-nums">
               <Monitor className="h-4 w-4 text-blue-300" />
               {phase.colorName} ({phase.step}/{phase.total})
@@ -272,7 +271,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               </div>
               <span className="text-xs font-semibold text-blue-300 tabular-nums whitespace-nowrap">
                 {phase.micActive
-                  ? `Level ${phase.micLevel}% · Peak ${phase.micPeak}%`
+                  ? `Level ${phase.micLevel}%\u2003Peak ${phase.micPeak}%`
                   : phase.freq}
               </span>
             </div>
@@ -314,7 +313,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
           <div className="absolute bottom-3 left-3 inline-flex items-center gap-2 rounded-full bg-black/70 backdrop-blur-md px-3.5 py-1.5 text-xs font-medium text-white tabular-nums">
             <Camera className="h-3.5 w-3.5 text-blue-400" />
             {phase.resolution}
-            {phase.brightness !== null ? ` · ${phase.brightness}% light` : ''}
+            {phase.brightness !== null ? `\u2003${phase.brightness}% light` : ''}
           </div>
           {phase.blocked && (
             <div className="absolute top-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-rose-500/90 px-3 py-1 text-xs font-semibold text-white">
@@ -329,7 +328,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         <div className="space-y-6">
           <div className="flex items-center justify-center gap-2.5 text-xs font-semibold text-blue-300 tabular-nums">
             <Keyboard className="h-4 w-4" />
-            {phase.pressedCodes.length}/{phase.totalKeys} pressed · Press the softly glowing keys
+            {phase.pressedCodes.length}/{phase.totalKeys} pressed{'\u2003'}Press selected key
           </div>
 
           <div className="space-y-2">
@@ -515,7 +514,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
             </div>
             <div className="text-sm text-zinc-400">
               {phase.stats
-                ? `${phase.stats.os} · ${phase.stats.browser} · ${phase.stats.gpu} · ${phase.stats.cpuThreads}`
+                ? `${phase.stats.os}\u2003${phase.stats.browser}\u2003${phase.stats.gpu}\u2003${phase.stats.cpuThreads}`
                 : 'CPU threads, memory, WebGL graphics, battery, display & OS.'}
             </div>
           </div>

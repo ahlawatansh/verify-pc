@@ -168,7 +168,7 @@ async function runNetwork(cb: AutoCheckCallbacks): Promise<void> {
     cb.onResult({
       id: 'network',
       status: avg < 250 ? 'pass' : 'fail',
-      note: `${avg} ms ping · ${jitter} ms jitter`,
+      note: `${avg} ms ping\u2003${jitter} ms jitter`,
     });
   } catch {
     cb.onResult({ id: 'network', status: 'fail', note: 'Probe unreachable' });
@@ -246,11 +246,11 @@ async function runScreen(cb: AutoCheckCallbacks): Promise<void> {
   const h = window.screen.height;
   const dpr = window.devicePixelRatio || 1;
   const depth = window.screen.colorDepth;
-  const hdr = window.matchMedia?.('(dynamic-range: high)').matches ? ' · HDR' : '';
+  const hdr = window.matchMedia?.('(dynamic-range: high)').matches ? '\u2003HDR' : '';
   cb.onResult({
     id: 'screen',
     status: w > 0 && h > 0 && depth >= 24 ? 'pass' : 'fail',
-    note: `${w} × ${h} · ${refreshHz} Hz · ${dpr.toFixed(1)}× · ${depth}-bit${hdr}`,
+    note: `${w} × ${h}\u2003${refreshHz} Hz\u2003${dpr.toFixed(1)}×\u2003${depth}-bit${hdr}`,
   });
 }
 
@@ -293,7 +293,7 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   }
 
   let currentChannel: 'left' | 'right' | 'stereo' | 'sweep' = 'left';
-  let currentFreq = '440 Hz · Left';
+  let currentFreq = '440 Hz\u2003Left';
   let peak = 0;
   let everHeardSignal = false;
   let runningLoop = true;
@@ -403,15 +403,15 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     await audioCtx.resume().catch(() => {});
 
     currentChannel = 'left';
-    currentFreq = '440 Hz · Left';
+    currentFreq = '440 Hz\u2003Left';
     await playTone(-1, 440, 440, 1.05);
 
     currentChannel = 'right';
-    currentFreq = '554 Hz · Right';
+    currentFreq = '554 Hz\u2003Right';
     await playTone(1, 554.37, 554.37, 1.05);
 
     currentChannel = 'stereo';
-    currentFreq = '392 → 659 Hz · Stereo';
+    currentFreq = '392 → 659 Hz\u2003Stereo';
     await playTone(0, 392, 659.25, 1.1);
 
     currentChannel = 'sweep';
@@ -447,7 +447,7 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     cb.onResult({
       id: 'mic',
       status: 'pass',
-      note: `${micLabel} · Peak ${peak}%`,
+      note: `${micLabel}\u2003Peak ${peak}%`,
     });
   }
 }
@@ -483,7 +483,7 @@ async function runCamera(cb: AutoCheckCallbacks): Promise<void> {
       settings?.width && settings?.height
         ? `${settings.width} × ${settings.height}`
         : 'Video Active';
-    const fps = settings?.frameRate ? ` · ${Math.round(settings.frameRate)} fps` : '';
+    const fps = settings?.frameRate ? `\u2003${Math.round(settings.frameRate)} fps` : '';
 
     probeVideo = document.createElement('video');
     probeVideo.srcObject = stream;
@@ -552,7 +552,7 @@ async function runCamera(cb: AutoCheckCallbacks): Promise<void> {
       cb.onResult({
         id: 'camera',
         status: 'pass',
-        note: `${res}${fps} · ${maxBrightness}% light`,
+        note: `${res}${fps}\u2003${maxBrightness}% light`,
       });
     }
   } catch (err) {
@@ -582,7 +582,7 @@ async function runKeyboard(cb: AutoCheckCallbacks): Promise<void> {
   cb.onStart(
     'keyboard',
     'Press All 27 Highlighted Keys',
-    'Tap the softly lit key on your keyboard — pressed keys turn solid blue.',
+    'Press selected key on your keyboard — pressed keys turn solid blue.',
   );
 
   await new Promise<void>((resolve) => {
@@ -777,7 +777,7 @@ async function runStorage(cb: AutoCheckCallbacks): Promise<void> {
     cb.onResult({
       id: 'storage',
       status: writeMs < 1500 && readMs < 1200 ? 'pass' : 'fail',
-      note: `${writeMs} ms write · ${readMs} ms read (~${mbps} MB/s)`,
+      note: `${writeMs} ms write\u2003${readMs} ms read (~${mbps} MB/s)`,
     });
   } catch {
     cb.onResult({
@@ -858,7 +858,7 @@ async function runStress(cb: AutoCheckCallbacks): Promise<void> {
   const minFps = fpsSamples.length ? Math.round(Math.min(...fpsSamples)) : 0;
   const drain =
     batteryStart !== null && batteryEnd !== null ? batteryStart - batteryEnd : null;
-  const drainText = drain !== null && drain > 0 ? ` · -${drain}% drain` : '';
+  const drainText = drain !== null && drain > 0 ? `\u2003-${drain}% drain` : '';
 
   cb.onPhase({
     kind: 'stress',
@@ -894,7 +894,7 @@ async function runBattery(cb: AutoCheckCallbacks): Promise<DeviceStats> {
 
   const lowBatteryNote =
     stats.batteryLevel !== null && stats.batteryLevel <= 15 && !stats.charging
-      ? ' · Low charge'
+      ? '\u2003Low charge'
       : '';
 
   cb.onResult({
@@ -902,8 +902,8 @@ async function runBattery(cb: AutoCheckCallbacks): Promise<DeviceStats> {
     status: 'pass',
     note:
       stats.batteryLevel !== null
-        ? `${stats.batteryLevel}%${stats.charging ? ' · Charging' : lowBatteryNote} · ${stats.cpuThreads}`
-        : `${stats.cpuThreads} · ${stats.ram}`,
+        ? `${stats.batteryLevel}%${stats.charging ? '\u2003Charging' : lowBatteryNote}\u2003${stats.cpuThreads}`
+        : `${stats.cpuThreads}\u2003${stats.ram}`,
   });
   return stats;
 }

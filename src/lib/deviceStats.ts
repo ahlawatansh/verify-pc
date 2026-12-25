@@ -82,7 +82,7 @@ export async function gatherDeviceStats(): Promise<DeviceStats> {
       const m = await navAny.getBattery();
       batteryLevel = Math.round(m.level * 100);
       charging = m.charging;
-      batteryText = `${batteryLevel}%${charging ? ' · Charging' : ' · On Battery'}`;
+      batteryText = `${batteryLevel}%${charging ? '\u2003Charging' : '\u2003On Battery'}`;
     } catch {
       batteryText = 'AC / Unavailable';
     }

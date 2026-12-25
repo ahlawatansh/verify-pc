@@ -130,7 +130,8 @@ export function ReportCard({
                 OneTabCheck Report
               </h1>
               <p className="text-xs sm:text-sm text-zinc-400">
-                {isSharedView ? 'Shared Proof Snapshot' : 'Full System Diagnostic'} ·{' '}
+                {isSharedView ? 'Shared Proof Snapshot' : 'Full System Diagnostic'}
+                {'\u2003'}
                 {reportDate}
               </p>
             </div>
@@ -170,7 +171,9 @@ export function ReportCard({
               <div className="rounded-xl bg-white/[0.04] px-3.5 py-3">
                 <div className="text-zinc-500">CPU / RAM</div>
                 <div className="mt-0.5 font-semibold text-zinc-100 truncate tabular-nums">
-                  {stats.cpuThreads} · {stats.ram}
+                  {stats.cpuThreads}
+                  {'\u2003'}
+                  {stats.ram}
                 </div>
               </div>
               <div className="rounded-xl bg-white/[0.04] px-3.5 py-3">
@@ -311,8 +314,8 @@ export function ReportCard({
                 </div>
                 <div className="text-[11px] text-zinc-400 tabular-nums">
                   {h.passed}/{h.total} OK
-                  {h.avgFps !== null ? ` · ${h.avgFps} FPS` : ''}
-                  {h.pingMs !== null ? ` · ${h.pingMs} ms` : ''}
+                  {h.avgFps !== null ? `\u2003${h.avgFps} FPS` : ''}
+                  {h.pingMs !== null ? `\u2003${h.pingMs} ms` : ''}
                 </div>
               </div>
             ))}
