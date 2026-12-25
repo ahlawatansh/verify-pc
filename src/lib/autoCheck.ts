@@ -1,13 +1,29 @@
 import type { CheckId, CheckStatus } from '../types';
 import { gatherDeviceStats, type DeviceStats } from './deviceStats';
 
+export interface TrackpadState {
+  movedPoints: Array<{ x: number; y: number }>;
+  leftClick: boolean;
+  rightClick: boolean;
+  doubleClick: boolean;
+  scrolled: boolean;
+}
+
 export type StagePhase =
   | { kind: 'idle' }
   | { kind: 'network'; samples: number[]; total: number }
-  | { kind: 'screen'; colorName: string; colorHex: string; step: number; total: number }
+  | {
+      kind: 'screen';
+      colorName: string;
+      colorHex: string;
+      step: number;
+      total: number;
+      refreshHz: number | null;
+      fullscreenActive: boolean;
+    }
   | {
       kind: 'audio';
-      channel: 'left' | 'right' | 'stereo';
+      channel: 'left' | 'right' | 'stereo' | 'sweep';
       freq: string;
       micActive: boolean;
       micLevel: number;
@@ -16,13 +32,42 @@ export type StagePhase =
       micDetectedTone: boolean;
       micNote: string;
     }
-  | { kind: 'camera'; stream: MediaStream | null; resolution: string; brightness: number | null; blocked: boolean }
+  | {
+      kind: 'camera';
+      stream: MediaStream | null;
+      resolution: string;
+      brightness: number | null;
+      blocked: boolean;
+    }
   | {
       kind: 'keyboard';
       pressedCodes: string[];
       targetKey: string;
       totalKeys: number;
       onFinish: (skipped: boolean) => void;
+    }
+  | {
+      kind: 'trackpad';
+      state: TrackpadState;
+      onUpdate: (patch: Partial<TrackpadState>, movePt?: { x: number; y: number }) => void;
+      onFinish: (skipped: boolean) => void;
+    }
+  | {
+      kind: 'storage';
+      stage: 'write' | 'read' | 'done';
+      writeMs: number | null;
+      readMs: number | null;
+      mbps: number | null;
+    }
+  | {
+      kind: 'stress';
+      progressPct: number;
+      fps: number;
+      avgFps: number;
+      minFps: number;
+      opsPerSec: number;
+      batteryStart: number | null;
+      batteryNow: number | null;
     }
   | { kind: 'battery'; stats: DeviceStats | null };
 
@@ -41,11 +86,54 @@ export interface AutoCheckCallbacks {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export const TARGET_KEY_SEQUENCE: Array<{ code: string; label: string }> = [
+  { code: 'KeyQ', label: 'Q' },
+  { code: 'KeyW', label: 'W' },
+  { code: 'KeyE', label: 'E' },
+  { code: 'KeyR', label: 'R' },
+  { code: 'KeyT', label: 'T' },
+  { code: 'KeyY', label: 'Y' },
+  { code: 'KeyU', label: 'U' },
+  { code: 'KeyI', label: 'I' },
+  { code: 'KeyO', label: 'O' },
+  { code: 'KeyP', label: 'P' },
+  { code: 'KeyA', label: 'A' },
+  { code: 'KeyS', label: 'S' },
+  { code: 'KeyD', label: 'D' },
+  { code: 'KeyF', label: 'F' },
+  { code: 'KeyG', label: 'G' },
+  { code: 'KeyH', label: 'H' },
+  { code: 'KeyJ', label: 'J' },
+  { code: 'KeyK', label: 'K' },
+  { code: 'KeyL', label: 'L' },
+  { code: 'KeyZ', label: 'Z' },
+  { code: 'KeyX', label: 'X' },
+  { code: 'KeyC', label: 'C' },
+  { code: 'KeyV', label: 'V' },
+  { code: 'KeyB', label: 'B' },
+  { code: 'KeyN', label: 'N' },
+  { code: 'KeyM', label: 'M' },
+  { code: 'Space', label: 'Space' },
+];
+
+async function getBatteryLevelSafe(): Promise<number | null> {
+  const nav = navigator as Navigator & {
+    getBattery?: () => Promise<{ level: number }>;
+  };
+  if (!nav.getBattery) return null;
+  try {
+    const b = await nav.getBattery();
+    return Math.round(b.level * 100);
+  } catch {
+    return null;
+  }
+}
+
 async function runNetwork(cb: AutoCheckCallbacks): Promise<void> {
   cb.onStart(
     'network',
     'Testing Network & Latency',
-    'Sending 5 round-trip probes to measure real ping speed and connection stability.',
+    'Sending 5 round-trip probes to measure real ping speed and connection jitter.',
   );
   if (!navigator.onLine) {
     cb.onResult({ id: 'network', status: 'fail', note: 'Device is offline' });
@@ -55,7 +143,7 @@ async function runNetwork(cb: AutoCheckCallbacks): Promise<void> {
   const samples: number[] = [];
   const total = 5;
   cb.onPhase({ kind: 'network', samples: [], total });
-  await sleep(320);
+  await sleep(260);
 
   try {
     for (let i = 0; i < total; i++) {
@@ -64,10 +152,9 @@ async function runNetwork(cb: AutoCheckCallbacks): Promise<void> {
         mode: 'no-cors',
         cache: 'no-store',
       });
-      const ms = Math.round(performance.now() - start);
-      samples.push(ms);
+      samples.push(Math.round(performance.now() - start));
       cb.onPhase({ kind: 'network', samples: [...samples], total });
-      await sleep(420);
+      await sleep(340);
     }
 
     const valid = samples.length > 2 ? samples.slice(1) : samples;
@@ -77,7 +164,7 @@ async function runNetwork(cb: AutoCheckCallbacks): Promise<void> {
       jitSum += Math.abs(valid[i] - valid[i - 1]);
     }
     const jitter = valid.length > 1 ? Math.round(jitSum / (valid.length - 1)) : 0;
-    await sleep(350);
+    await sleep(280);
     cb.onResult({
       id: 'network',
       status: avg < 250 ? 'pass' : 'fail',
@@ -88,31 +175,73 @@ async function runNetwork(cb: AutoCheckCallbacks): Promise<void> {
   }
 }
 
+async function measureRefreshRate(): Promise<number> {
+  return new Promise((resolve) => {
+    const timestamps: number[] = [];
+    const step = (t: number) => {
+      timestamps.push(t);
+      if (timestamps.length < 36) {
+        requestAnimationFrame(step);
+        return;
+      }
+      const deltas: number[] = [];
+      for (let i = 5; i < timestamps.length; i++) {
+        deltas.push(timestamps[i] - timestamps[i - 1]);
+      }
+      deltas.sort((a, b) => a - b);
+      const median = deltas[Math.floor(deltas.length / 2)] || 16.67;
+      const rawHz = 1000 / median;
+      // Snap cleanly to common panel refresh rates when close
+      const common = [30, 60, 75, 90, 100, 120, 144, 165, 240];
+      let snapped = Math.round(rawHz);
+      for (const c of common) {
+        if (Math.abs(rawHz - c) <= 4) {
+          snapped = c;
+          break;
+        }
+      }
+      resolve(snapped);
+    };
+    requestAnimationFrame(step);
+  });
+}
+
 async function runScreen(cb: AutoCheckCallbacks): Promise<void> {
   cb.onStart(
     'screen',
-    'Checking Display & Sub-Pixels',
-    'Slowly cycling black, red, green, blue, and white panels to inspect uniformity.',
+    'Display, Refresh Rate & Pixels',
+    'Measuring real panel Hz while cycling black, red, green, blue, gray, and white.',
   );
+
   const swatches = [
-    { name: 'Black Uniformity', hex: '#020617' },
+    { name: 'Black Bleed Check', hex: '#020617' },
     { name: 'Red Sub-Pixels', hex: '#dc2626' },
     { name: 'Green Sub-Pixels', hex: '#16a34a' },
     { name: 'Blue Sub-Pixels', hex: '#2563eb' },
-    { name: 'White Balance', hex: '#f8fafc' },
+    { name: '50% Gray Banding', hex: '#64748b' },
+    { name: 'White Uniformity', hex: '#f8fafc' },
   ];
 
+  const hzPromise = measureRefreshRate();
+  let refreshHz: number | null = null;
+
   for (let i = 0; i < swatches.length; i++) {
+    if (i === 1 && refreshHz === null) {
+      refreshHz = await hzPromise;
+    }
     cb.onPhase({
       kind: 'screen',
       colorName: swatches[i].name,
       colorHex: swatches[i].hex,
       step: i + 1,
       total: swatches.length,
+      refreshHz,
+      fullscreenActive: Boolean(document.fullscreenElement),
     });
-    await sleep(750);
+    await sleep(620);
   }
 
+  if (refreshHz === null) refreshHz = await hzPromise;
   const w = window.screen.width;
   const h = window.screen.height;
   const dpr = window.devicePixelRatio || 1;
@@ -121,15 +250,15 @@ async function runScreen(cb: AutoCheckCallbacks): Promise<void> {
   cb.onResult({
     id: 'screen',
     status: w > 0 && h > 0 && depth >= 24 ? 'pass' : 'fail',
-    note: `${w} × ${h} · ${dpr.toFixed(1)}× · ${depth}-bit${hdr}`,
+    note: `${w} × ${h} · ${refreshHz} Hz · ${dpr.toFixed(1)}× · ${depth}-bit${hdr}`,
   });
 }
 
 async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   cb.onStart(
     'speaker',
-    'Testing Speakers & Microphone',
-    'Playing Left, Right, and Stereo tones — your mic must actually hear the sound to pass.',
+    'Speakers, Sweep & Live Microphone',
+    'Playing Left, Right, Stereo, and a 60 Hz → 4 kHz sweep while verifying mic loopback.',
   );
 
   let micStream: MediaStream | null = null;
@@ -163,15 +292,15 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     micDenied = true;
   }
 
-  let currentChannel: 'left' | 'right' | 'stereo' = 'left';
-  let currentFreq = '440 Hz';
+  let currentChannel: 'left' | 'right' | 'stereo' | 'sweep' = 'left';
+  let currentFreq = '440 Hz · Left';
   let peak = 0;
   let everHeardSignal = false;
   let runningLoop = true;
 
   const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
   const timeData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
-  const HALF_BANDS = 15; // mirrored around center -> 30 bars total with peaks in the middle!
+  const HALF_BANDS = 15;
 
   const pollMic = async () => {
     while (runningLoop) {
@@ -191,9 +320,7 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
         level = Math.min(100, Math.round(Math.sqrt(sum / timeData.length) * 440));
         if (level > peak) peak = level;
 
-        // Bin 0..42 captures the 392-659 Hz speaker tones clearly.
-        // Strongest bins sit closest to index 0, so mirroring places the peak in the MIDDLE.
-        const usableBins = Math.min(freqData.length, 42);
+        const usableBins = Math.min(freqData.length, 48);
         let maxBinVal = 0;
         for (let i = 0; i < HALF_BANDS; i++) {
           const start = Math.floor((i / HALF_BANDS) * usableBins);
@@ -206,16 +333,13 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
           half.push(Math.max(10, Math.min(100, Math.round((binMax / 210) * 100))));
         }
 
-        // Strict real-time detection threshold
         detectedTone = maxBinVal > 68 || level >= 10;
         if (detectedTone) everHeardSignal = true;
       } else {
         for (let i = 0; i < HALF_BANDS; i++) half.push(10);
       }
 
-      // Mirror so strongest energy appears in the center of the visualizer
       const bands = [...half.slice().reverse(), ...half];
-
       cb.onPhase({
         kind: 'audio',
         channel: currentChannel,
@@ -240,7 +364,13 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   let audioCtx: AudioContext | null = null;
   let speakerOk = false;
 
-  const playTone = async (pan: number, fStart: number, fEnd: number, durSec: number) => {
+  const playTone = async (
+    pan: number,
+    fStart: number,
+    fEnd: number,
+    durSec: number,
+    exponential = false,
+  ) => {
     if (!audioCtx) return;
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -253,15 +383,19 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     panner.pan.setValueAtTime(pan, now);
     osc.frequency.setValueAtTime(fStart, now);
     if (fEnd !== fStart) {
-      osc.frequency.linearRampToValueAtTime(fEnd, now + durSec - 0.08);
+      if (exponential) {
+        osc.frequency.exponentialRampToValueAtTime(fEnd, now + durSec - 0.08);
+      } else {
+        osc.frequency.linearRampToValueAtTime(fEnd, now + durSec - 0.08);
+      }
     }
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.24, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.24, now + 0.06);
     gain.gain.setValueAtTime(0.24, now + durSec - 0.1);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
     osc.start(now);
     osc.stop(now + durSec + 0.02);
-    await sleep(durSec * 1000 + 260);
+    await sleep(durSec * 1000 + 220);
   };
 
   try {
@@ -270,15 +404,19 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
 
     currentChannel = 'left';
     currentFreq = '440 Hz · Left';
-    await playTone(-1, 440, 440, 1.15);
+    await playTone(-1, 440, 440, 1.05);
 
     currentChannel = 'right';
     currentFreq = '554 Hz · Right';
-    await playTone(1, 554.37, 554.37, 1.15);
+    await playTone(1, 554.37, 554.37, 1.05);
 
     currentChannel = 'stereo';
     currentFreq = '392 → 659 Hz · Stereo';
-    await playTone(0, 392, 659.25, 1.35);
+    await playTone(0, 392, 659.25, 1.1);
+
+    currentChannel = 'sweep';
+    currentFreq = '60 Hz → 4 kHz Sweep';
+    await playTone(0, 60, 4000, 1.7, true);
 
     speakerOk = audioCtx.state === 'running';
   } catch {
@@ -294,7 +432,7 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   cb.onResult({
     id: 'speaker',
     status: speakerOk ? 'pass' : 'fail',
-    note: speakerOk ? 'Left, Right & Stereo played' : 'Audio playback blocked',
+    note: speakerOk ? 'L/R, Stereo & 60Hz–4kHz sweep' : 'Audio playback blocked',
   });
 
   if (micDenied) {
@@ -318,7 +456,7 @@ async function runCamera(cb: AutoCheckCallbacks): Promise<void> {
   cb.onStart(
     'camera',
     'Inspecting Camera Sensor',
-    'Checking live video frames, brightness, and visual detail to ensure camera is not blocked.',
+    'Checking live video frames, brightness, and visual detail to ensure lens is not blocked.',
   );
   cb.onPhase({
     kind: 'camera',
@@ -347,7 +485,6 @@ async function runCamera(cb: AutoCheckCallbacks): Promise<void> {
         : 'Video Active';
     const fps = settings?.frameRate ? ` · ${Math.round(settings.frameRate)} fps` : '';
 
-    // Hidden probe video to measure real pixel brightness & detail variance
     probeVideo = document.createElement('video');
     probeVideo.srcObject = stream;
     probeVideo.muted = true;
@@ -363,7 +500,7 @@ async function runCamera(cb: AutoCheckCallbacks): Promise<void> {
     let maxVariance = 0;
     let gotAnyFrame = false;
 
-    const endAt = performance.now() + 2800;
+    const endAt = performance.now() + 2600;
     while (performance.now() < endAt) {
       let avgBright = 0;
       let variance = 0;
@@ -441,57 +578,23 @@ async function runCamera(cb: AutoCheckCallbacks): Promise<void> {
   }
 }
 
-const TARGET_KEY_SEQUENCE: Array<{ code: string; label: string }> = [
-  { code: 'KeyQ', label: 'Q' },
-  { code: 'KeyW', label: 'W' },
-  { code: 'KeyE', label: 'E' },
-  { code: 'KeyR', label: 'R' },
-  { code: 'KeyT', label: 'T' },
-  { code: 'KeyY', label: 'Y' },
-  { code: 'KeyU', label: 'U' },
-  { code: 'KeyI', label: 'I' },
-  { code: 'KeyO', label: 'O' },
-  { code: 'KeyP', label: 'P' },
-  { code: 'KeyA', label: 'A' },
-  { code: 'KeyS', label: 'S' },
-  { code: 'KeyD', label: 'D' },
-  { code: 'KeyF', label: 'F' },
-  { code: 'KeyG', label: 'G' },
-  { code: 'KeyH', label: 'H' },
-  { code: 'KeyJ', label: 'J' },
-  { code: 'KeyK', label: 'K' },
-  { code: 'KeyL', label: 'L' },
-  { code: 'KeyZ', label: 'Z' },
-  { code: 'KeyX', label: 'X' },
-  { code: 'KeyC', label: 'C' },
-  { code: 'KeyV', label: 'V' },
-  { code: 'KeyB', label: 'B' },
-  { code: 'KeyN', label: 'N' },
-  { code: 'KeyM', label: 'M' },
-  { code: 'Space', label: 'Space' },
-];
-
 async function runKeyboard(cb: AutoCheckCallbacks): Promise<void> {
   cb.onStart(
     'keyboard',
-    'Press the Highlighted Keys',
-    'Tap the softly lit key on your keyboard — every pressed key lights up solid blue.',
+    'Press All 27 Highlighted Keys',
+    'Tap the softly lit key on your keyboard — pressed keys turn solid blue.',
   );
 
   await new Promise<void>((resolve) => {
     const pressed = new Set<string>();
-    let targetIdx = 0;
     let settled = false;
 
-    const cleanup = () => {
-      window.removeEventListener('keydown', onKeyDown);
-    };
+    const cleanup = () => window.removeEventListener('keydown', onKeyDown);
 
     const finish = (skipped: boolean) => {
       if (settled) return;
       settled = true;
       cleanup();
-
       const count = pressed.size;
       if (skipped || count === 0) {
         cb.onResult({
@@ -506,7 +609,7 @@ async function runKeyboard(cb: AutoCheckCallbacks): Promise<void> {
         cb.onResult({
           id: 'keyboard',
           status: 'pass',
-          note: `${count} key${count > 1 ? 's' : ''} verified live`,
+          note: `${count}/${TARGET_KEY_SEQUENCE.length} keys verified live`,
         });
       }
       resolve();
@@ -515,7 +618,7 @@ async function runKeyboard(cb: AutoCheckCallbacks): Promise<void> {
     const emit = () => {
       const nextTarget =
         TARGET_KEY_SEQUENCE.find((k) => !pressed.has(k.code))?.code ??
-        TARGET_KEY_SEQUENCE[targetIdx % TARGET_KEY_SEQUENCE.length].code;
+        TARGET_KEY_SEQUENCE[0].code;
       cb.onPhase({
         kind: 'keyboard',
         pressedCodes: Array.from(pressed),
@@ -530,12 +633,11 @@ async function runKeyboard(cb: AutoCheckCallbacks): Promise<void> {
         e.preventDefault();
       }
       pressed.add(e.code);
-      if (pressed.size >= TARGET_KEY_SEQUENCE.length) {
+      if (TARGET_KEY_SEQUENCE.every((k) => pressed.has(k.code))) {
         emit();
         setTimeout(() => finish(false), 320);
         return;
       }
-      targetIdx++;
       emit();
     };
 
@@ -544,18 +646,243 @@ async function runKeyboard(cb: AutoCheckCallbacks): Promise<void> {
   });
 }
 
+async function runTrackpad(cb: AutoCheckCallbacks): Promise<void> {
+  cb.onStart(
+    'trackpad',
+    'Test Trackpad & Mouse',
+    'Move across the pad, then try left click, right click, double click, and scroll.',
+  );
+
+  await new Promise<void>((resolve) => {
+    let state: TrackpadState = {
+      movedPoints: [],
+      leftClick: false,
+      rightClick: false,
+      doubleClick: false,
+      scrolled: false,
+    };
+    let settled = false;
+
+    const finish = (skipped: boolean) => {
+      if (settled) return;
+      settled = true;
+      const actions =
+        (state.leftClick ? 1 : 0) +
+        (state.rightClick ? 1 : 0) +
+        (state.doubleClick ? 1 : 0) +
+        (state.scrolled ? 1 : 0);
+
+      if (skipped || actions === 0) {
+        cb.onResult({
+          id: 'trackpad',
+          status: 'fail',
+          note: actions === 0 ? 'No click/scroll verified' : `Partial (${actions}/4 actions)`,
+        });
+      } else {
+        cb.onResult({
+          id: 'trackpad',
+          status: actions >= 3 ? 'pass' : 'fail',
+          note: `${actions}/4 trackpad actions verified`,
+        });
+      }
+      resolve();
+    };
+
+    const emit = () => {
+      cb.onPhase({
+        kind: 'trackpad',
+        state: { ...state, movedPoints: [...state.movedPoints] },
+        onUpdate: (patch, movePt) => {
+          state = {
+            ...state,
+            ...patch,
+            movedPoints: movePt
+              ? [...state.movedPoints.slice(-38), movePt]
+              : state.movedPoints,
+          };
+          emit();
+        },
+        onFinish: finish,
+      });
+    };
+
+    emit();
+  });
+}
+
+async function runStorage(cb: AutoCheckCallbacks): Promise<void> {
+  cb.onStart(
+    'storage',
+    'Benchmarking Storage Speed',
+    'Writing and reading a 2 MB binary block inside IndexedDB to detect sluggish storage.',
+  );
+
+  cb.onPhase({ kind: 'storage', stage: 'write', writeMs: null, readMs: null, mbps: null });
+  await sleep(250);
+
+  const SIZE_BYTES = 2 * 1024 * 1024;
+  const payload = new Uint8Array(SIZE_BYTES);
+  for (let i = 0; i < payload.length; i += 64) payload[i] = (i * 31) & 0xff;
+
+  const dbName = 'onetabcheck_io_probe';
+  let writeMs = 0;
+  let readMs = 0;
+
+  try {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open(dbName, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('probe');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+
+    const wStart = performance.now();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('probe', 'readwrite');
+      tx.objectStore('probe').put(payload, 'block');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    writeMs = Math.max(1, Math.round(performance.now() - wStart));
+
+    cb.onPhase({ kind: 'storage', stage: 'read', writeMs, readMs: null, mbps: null });
+    await sleep(220);
+
+    const rStart = performance.now();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('probe', 'readonly');
+      const getReq = tx.objectStore('probe').get('block');
+      getReq.onsuccess = () => resolve();
+      getReq.onerror = () => reject(getReq.error);
+    });
+    readMs = Math.max(1, Math.round(performance.now() - rStart));
+
+    db.close();
+    indexedDB.deleteDatabase(dbName);
+
+    const avgSec = (writeMs + readMs) / 2000;
+    const mbps = Math.max(1, Math.round(2 / avgSec));
+
+    cb.onPhase({ kind: 'storage', stage: 'done', writeMs, readMs, mbps });
+    await sleep(650);
+
+    cb.onResult({
+      id: 'storage',
+      status: writeMs < 1500 && readMs < 1200 ? 'pass' : 'fail',
+      note: `${writeMs} ms write · ${readMs} ms read (~${mbps} MB/s)`,
+    });
+  } catch {
+    cb.onResult({
+      id: 'storage',
+      status: 'fail',
+      note: 'IndexedDB blocked or private mode',
+    });
+  }
+}
+
+async function runStress(cb: AutoCheckCallbacks): Promise<void> {
+  cb.onStart(
+    'stress',
+    'CPU / GPU Stress & Drain Check',
+    'Running an 8-second real-time compute & frame-rate benchmark while watching battery.',
+  );
+
+  const batteryStart = await getBatteryLevelSafe();
+  const DURATION_MS = 6000;
+  const start = performance.now();
+  const fpsSamples: number[] = [];
+  let lastT = start;
+  let totalOps = 0;
+
+  await new Promise<void>((resolve) => {
+    const tick = async (now: number) => {
+      const dt = now - lastT;
+      lastT = now;
+      if (dt > 0 && dt < 500) {
+        fpsSamples.push(1000 / dt);
+      }
+
+      // Moderate real CPU math burst (stays responsive, catches severe throttling)
+      let x = 0.12345;
+      for (let i = 0; i < 45000; i++) {
+        x = Math.sin(x + i * 0.0001) * Math.cos(x - 0.001) + 0.5;
+      }
+      totalOps += 45000 + (x > 999 ? 1 : 0);
+
+      const elapsed = now - start;
+      const progressPct = Math.min(100, Math.round((elapsed / DURATION_MS) * 100));
+      const curFps = dt > 0 ? Math.min(240, Math.round(1000 / dt)) : 60;
+      const avgFps = fpsSamples.length
+        ? Math.round(fpsSamples.reduce((a, b) => a + b, 0) / fpsSamples.length)
+        : curFps;
+      const minFps = fpsSamples.length ? Math.round(Math.min(...fpsSamples)) : curFps;
+      const opsPerSec = Math.round(totalOps / Math.max(0.1, elapsed / 1000));
+
+      cb.onPhase({
+        kind: 'stress',
+        progressPct,
+        fps: curFps,
+        avgFps,
+        minFps,
+        opsPerSec,
+        batteryStart,
+        batteryNow: batteryStart,
+      });
+
+      if (elapsed < DURATION_MS) {
+        requestAnimationFrame((t) => {
+          void tick(t);
+        });
+      } else {
+        resolve();
+      }
+    };
+
+    requestAnimationFrame((t) => {
+      void tick(t);
+    });
+  });
+
+  const batteryEnd = await getBatteryLevelSafe();
+  const avgFps = fpsSamples.length
+    ? Math.round(fpsSamples.reduce((a, b) => a + b, 0) / fpsSamples.length)
+    : 0;
+  const minFps = fpsSamples.length ? Math.round(Math.min(...fpsSamples)) : 0;
+  const drain =
+    batteryStart !== null && batteryEnd !== null ? batteryStart - batteryEnd : null;
+  const drainText = drain !== null && drain > 0 ? ` · -${drain}% drain` : '';
+
+  cb.onPhase({
+    kind: 'stress',
+    progressPct: 100,
+    fps: avgFps,
+    avgFps,
+    minFps,
+    opsPerSec: Math.round(totalOps / (DURATION_MS / 1000)),
+    batteryStart,
+    batteryNow: batteryEnd,
+  });
+  await sleep(450);
+
+  cb.onResult({
+    id: 'stress',
+    status: avgFps >= 25 ? 'pass' : 'fail',
+    note: `${avgFps} avg FPS (min ${minFps})${drainText}`,
+  });
+}
+
 async function runBattery(cb: AutoCheckCallbacks): Promise<DeviceStats> {
   cb.onStart(
     'battery',
     'Reading Hardware & Battery Stats',
-    'Detecting CPU threads, memory, WebGL graphics, display gamut, OS, and battery.',
+    'Detecting OS, browser, CPU threads, memory, WebGL GPU, display gamut, and battery.',
   );
   cb.onPhase({ kind: 'battery', stats: null });
-  await sleep(450);
+  await sleep(320);
   const stats = await gatherDeviceStats();
   cb.onStats(stats);
   cb.onPhase({ kind: 'battery', stats });
-  await sleep(1250);
+  await sleep(950);
 
   const lowBatteryNote =
     stats.batteryLevel !== null && stats.batteryLevel <= 15 && !stats.charging
@@ -581,6 +908,9 @@ export async function runFullAutoCheck(
   await runSpeakersAndMic(callbacks);
   await runCamera(callbacks);
   await runKeyboard(callbacks);
+  await runTrackpad(callbacks);
+  await runStorage(callbacks);
+  await runStress(callbacks);
   const stats = await runBattery(callbacks);
   callbacks.onPhase({ kind: 'idle' });
   return stats;

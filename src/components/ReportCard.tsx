@@ -6,15 +6,26 @@ import {
   Check,
   X,
   RotateCcw,
+  Link2,
+  History,
+  Trash2,
   Mic,
   Camera,
   Volume2,
   Wifi,
   Monitor,
   Keyboard,
+  MousePointer2,
+  HardDrive,
+  Gauge,
   BatteryCharging,
 } from 'lucide-react';
 import { LogoMark } from './LogoMark';
+import {
+  computeBuyScore,
+  encodeProofUrl,
+  type HistorySnapshot,
+} from '../lib/v2Utils';
 import type { DeviceStats } from '../lib/deviceStats';
 import type { CheckId, CheckMeta, ResultsMap } from '../types';
 
@@ -22,17 +33,24 @@ interface ReportCardProps {
   visibleChecks: CheckMeta[];
   results: ResultsMap;
   stats: DeviceStats | null;
+  history: HistorySnapshot[];
+  isSharedView?: boolean;
+  sharedDate?: string;
   onRerun: () => void;
   onGoHome: () => void;
+  onClearHistory: () => void;
 }
 
 const ICON_MAP: Record<CheckId, React.ReactNode> = {
-  mic: <Mic className="h-4 w-4 text-blue-400" />,
-  camera: <Camera className="h-4 w-4 text-blue-400" />,
-  speaker: <Volume2 className="h-4 w-4 text-blue-400" />,
   network: <Wifi className="h-4 w-4 text-blue-400" />,
   screen: <Monitor className="h-4 w-4 text-blue-400" />,
+  speaker: <Volume2 className="h-4 w-4 text-blue-400" />,
+  mic: <Mic className="h-4 w-4 text-blue-400" />,
+  camera: <Camera className="h-4 w-4 text-blue-400" />,
   keyboard: <Keyboard className="h-4 w-4 text-blue-400" />,
+  trackpad: <MousePointer2 className="h-4 w-4 text-blue-400" />,
+  storage: <HardDrive className="h-4 w-4 text-blue-400" />,
+  stress: <Gauge className="h-4 w-4 text-blue-400" />,
   battery: <BatteryCharging className="h-4 w-4 text-blue-400" />,
 };
 
@@ -40,15 +58,31 @@ export function ReportCard({
   visibleChecks,
   results,
   stats,
+  history,
+  isSharedView = false,
+  sharedDate,
   onRerun,
   onGoHome,
+  onClearHistory,
 }: ReportCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
+  const buyScore = computeBuyScore(results);
   const passed = visibleChecks.filter((c) => results[c.id].status === 'pass').length;
   const failed = visibleChecks.filter((c) => results[c.id].status === 'fail').length;
+  const reportDate = sharedDate
+    ? new Date(sharedDate).toLocaleDateString()
+    : new Date().toLocaleDateString();
+
+  const toneBadgeClass =
+    buyScore.tone === 'good'
+      ? 'bg-blue-500/20 text-blue-200'
+      : buyScore.tone === 'warn'
+        ? 'bg-amber-500/20 text-amber-200'
+        : 'bg-rose-500/20 text-rose-200';
 
   const downloadPng = async () => {
     if (!cardRef.current) return;
@@ -60,7 +94,7 @@ export function ReportCard({
         backgroundColor: '#020308',
       });
       const link = document.createElement('a');
-      link.download = 'onetabcheck-report.png';
+      link.download = `onetabcheck-report-${buyScore.score}.png`;
       link.href = dataUrl;
       link.click();
     } finally {
@@ -70,9 +104,8 @@ export function ReportCard({
 
   const copySummary = async () => {
     const lines = [
-      'OneTabCheck Report',
-      `Date: ${new Date().toLocaleDateString()}`,
-      `Score: ${passed}/${visibleChecks.length} passed${failed ? `, ${failed} issues` : ''}`,
+      `OneTabCheck Report — Score ${buyScore.score}/100 (${buyScore.verdict})`,
+      `Date: ${reportDate} · ${passed}/${visibleChecks.length} OK${failed ? `, ${failed} issues` : ''}`,
       ...(stats
         ? [
             '',
@@ -93,17 +126,28 @@ export function ReportCard({
     ];
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const copyProofLink = async () => {
+    const url = encodeProofUrl(results, stats, buyScore.score);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
     } catch {
       // ignore
     }
   };
 
   return (
-    <div className="w-full space-y-6">
+    <div className="w-full space-y-7">
       <div ref={cardRef} className="space-y-7 py-2">
-        {/* Report Title Row — no outer box */}
+        {/* Report Title + Score/100 Verdict */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <button
             type="button"
@@ -116,22 +160,31 @@ export function ReportCard({
                 OneTabCheck Report
               </h1>
               <p className="text-xs sm:text-sm text-zinc-400">
-                Full System Diagnostic · {new Date().toLocaleDateString()}
+                {isSharedView ? 'Shared Proof Snapshot' : 'Full System Diagnostic'} ·{' '}
+                {reportDate}
               </p>
             </div>
           </button>
 
-          <div className="flex items-center gap-2 text-sm font-semibold tabular-nums">
-            <span className="rounded-xl bg-blue-500/15 px-3.5 py-1.5 text-blue-300">
-              {passed}/{visibleChecks.length} Healthy
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <div className="text-2xl sm:text-3xl font-bold tracking-tight text-white tabular-nums leading-none">
+                {buyScore.score}
+                <span className="text-sm font-medium text-zinc-500">/100</span>
+              </div>
+              <div className="mt-1 text-[11px] text-zinc-400 tabular-nums">
+                {passed}/{visibleChecks.length} OK
+                {failed > 0 ? ` · ${failed} issue${failed > 1 ? 's' : ''}` : ''}
+              </div>
+            </div>
+            <span className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${toneBadgeClass}`}>
+              {buyScore.verdict}
             </span>
-            {failed > 0 && (
-              <span className="rounded-xl bg-rose-500/15 px-3.5 py-1.5 text-rose-300">
-                {failed} Issue{failed > 1 ? 's' : ''}
-              </span>
-            )}
           </div>
         </div>
+
+        {/* Verdict Summary Line */}
+        <p className="text-sm text-zinc-300 -mt-3">{buyScore.summary}</p>
 
         {/* Auto-detected Hardware Stats */}
         {stats && (
@@ -183,7 +236,7 @@ export function ReportCard({
           </div>
         )}
 
-        {/* All 7 Automatic Test Results */}
+        {/* All 10 Diagnostic Results */}
         <div className="space-y-3">
           <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
             Diagnostic Breakdown
@@ -234,7 +287,7 @@ export function ReportCard({
       </div>
 
       {/* Actions */}
-      <div className="flex flex-wrap items-center gap-3 pt-2">
+      <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={downloadPng}
@@ -246,12 +299,27 @@ export function ReportCard({
         </button>
         <button
           type="button"
+          onClick={copyProofLink}
+          className="inline-flex items-center gap-2 rounded-xl bg-blue-500/15 px-5 py-2.5 text-sm font-medium text-blue-200 hover:bg-blue-500/25 transition cursor-pointer"
+        >
+          {copiedLink ? (
+            <>
+              <Check className="h-4 w-4 text-blue-300" /> Proof Link Copied
+            </>
+          ) : (
+            <>
+              <Link2 className="h-4 w-4" /> Copy Proof Link
+            </>
+          )}
+        </button>
+        <button
+          type="button"
           onClick={copySummary}
           className="inline-flex items-center gap-2 rounded-xl bg-white/[0.06] px-5 py-2.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.1] transition cursor-pointer"
         >
-          {copied ? (
+          {copiedSummary ? (
             <>
-              <Check className="h-4 w-4 text-blue-300" /> Copied Summary
+              <Check className="h-4 w-4 text-blue-300" /> Copied Text
             </>
           ) : (
             <>
@@ -267,6 +335,49 @@ export function ReportCard({
           <RotateCcw className="h-4 w-4" /> Run Again
         </button>
       </div>
+
+      {/* Local Check History */}
+      {!isSharedView && history.length > 1 && (
+        <div className="space-y-3 border-t border-white/10 pt-6">
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <History className="h-3.5 w-3.5 text-blue-400" />
+              Recent Runs ({history.length})
+            </div>
+            <button
+              type="button"
+              onClick={onClearHistory}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] px-2.5 py-1 text-[11px] text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.08] transition cursor-pointer"
+            >
+              <Trash2 className="h-3 w-3" /> Clear
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+            {history.slice(0, 4).map((h, i) => (
+              <div
+                key={h.id}
+                className={`rounded-xl px-3.5 py-2.5 space-y-1 ${
+                  i === 0 ? 'bg-blue-500/12' : 'bg-white/[0.03]'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-white tabular-nums">
+                    {h.score}/100
+                  </span>
+                  <span className="text-[11px] text-zinc-500 tabular-nums">
+                    {i === 0 ? 'Latest' : new Date(h.timestamp).toLocaleDateString()}
+                  </span>
+                </div>
+                <div className="text-[11px] text-zinc-400 tabular-nums">
+                  {h.passed}/{h.total} OK
+                  {h.avgFps !== null ? ` · ${h.avgFps} FPS` : ''}
+                  {h.pingMs !== null ? ` · ${h.pingMs} ms` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

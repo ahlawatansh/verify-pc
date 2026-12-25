@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Mic,
   Camera,
@@ -6,6 +6,9 @@ import {
   Wifi,
   Monitor,
   Keyboard,
+  MousePointer2,
+  HardDrive,
+  Gauge,
   BatteryCharging,
   Zap,
   Loader2,
@@ -19,33 +22,65 @@ import {
   type ResultsMap,
 } from './types';
 import { runFullAutoCheck, type StagePhase } from './lib/autoCheck';
+import {
+  clearHistory,
+  computeBuyScore,
+  decodeProofFromHash,
+  loadHistory,
+  parseFirstNumber,
+  saveHistorySnapshot,
+  type HistorySnapshot,
+} from './lib/v2Utils';
 import type { DeviceStats } from './lib/deviceStats';
 import { LogoMark } from './components/LogoMark';
 import { LiveStage } from './components/LiveStage';
 import { ReportCard } from './components/ReportCard';
 
 const SMALL_ICON_MAP: Record<CheckId, React.ReactNode> = {
-  mic: <Mic className="h-4 w-4" />,
-  camera: <Camera className="h-4 w-4" />,
-  speaker: <Volume2 className="h-4 w-4" />,
   network: <Wifi className="h-4 w-4" />,
   screen: <Monitor className="h-4 w-4" />,
+  speaker: <Volume2 className="h-4 w-4" />,
+  mic: <Mic className="h-4 w-4" />,
+  camera: <Camera className="h-4 w-4" />,
   keyboard: <Keyboard className="h-4 w-4" />,
+  trackpad: <MousePointer2 className="h-4 w-4" />,
+  storage: <HardDrive className="h-4 w-4" />,
+  stress: <Gauge className="h-4 w-4" />,
   battery: <BatteryCharging className="h-4 w-4" />,
 };
 
 export default function App() {
   const [results, setResults] = useState<ResultsMap>(DEFAULT_RESULTS);
   const [stats, setStats] = useState<DeviceStats | null>(null);
+  const [history, setHistory] = useState<HistorySnapshot[]>(() => loadHistory());
   const [running, setRunning] = useState(false);
   const [activeCheck, setActiveCheck] = useState<CheckId | null>(null);
   const [stageLabel, setStageLabel] = useState('');
   const [stageDetail, setStageDetail] = useState('');
   const [stagePhase, setStagePhase] = useState<StagePhase>({ kind: 'idle' });
   const [autoDone, setAutoDone] = useState(false);
+  const [isSharedView, setIsSharedView] = useState(false);
+  const [sharedDate, setSharedDate] = useState<string | undefined>(undefined);
+
+  // Load shared proof link (#proof=...) automatically if opened
+  useEffect(() => {
+    const shared = decodeProofFromHash();
+    if (shared) {
+      setResults(shared.results);
+      setStats(shared.stats);
+      setSharedDate(shared.date);
+      setIsSharedView(true);
+      setAutoDone(true);
+    }
+  }, []);
 
   const goHome = () => {
     if (running) return;
+    if (window.location.hash.startsWith('#proof=')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    setIsSharedView(false);
+    setSharedDate(undefined);
     setAutoDone(false);
     setActiveCheck(null);
     setStagePhase({ kind: 'idle' });
@@ -56,10 +91,17 @@ export default function App() {
 
   const handleRunAll = async () => {
     if (running) return;
+    if (window.location.hash.startsWith('#proof=')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    setIsSharedView(false);
+    setSharedDate(undefined);
     setRunning(true);
     setAutoDone(false);
     setStats(null);
     setResults(DEFAULT_RESULTS);
+
+    const latestResults: ResultsMap = { ...DEFAULT_RESULTS };
 
     const detected = await runFullAutoCheck({
       onStart: (id, label, detail) => {
@@ -69,6 +111,7 @@ export default function App() {
       },
       onPhase: (phase) => setStagePhase(phase),
       onResult: ({ id, status, note }) => {
+        latestResults[id] = { status, note };
         setResults((prev) => ({
           ...prev,
           [id]: { status, note },
@@ -77,11 +120,33 @@ export default function App() {
       onStats: (s) => setStats(s),
     });
 
+    const buyScore = computeBuyScore(latestResults);
+    const passed = CHECK_LIST.filter((c) => latestResults[c.id].status === 'pass').length;
+    const saved = saveHistorySnapshot({
+      score: buyScore.score,
+      passed,
+      total: CHECK_LIST.length,
+      avgFps: parseFirstNumber(latestResults.stress.note),
+      refreshHz: latestResults.screen.note?.match(/(\d+)\s*Hz/)
+        ? Number(latestResults.screen.note.match(/(\d+)\s*Hz/)![1])
+        : null,
+      pingMs: parseFirstNumber(latestResults.network.note),
+      batteryPct: detected.batteryLevel,
+      results: latestResults,
+      stats: detected,
+    });
+    setHistory(saved);
+
     setStats(detected);
     setActiveCheck(null);
     setStagePhase({ kind: 'idle' });
     setRunning(false);
     setAutoDone(true);
+  };
+
+  const handleClearHistory = () => {
+    clearHistory();
+    setHistory([]);
   };
 
   const completedCount = CHECK_LIST.filter(
@@ -96,7 +161,7 @@ export default function App() {
       <div className="pointer-events-none fixed top-[44%] left-1/2 -translate-x-1/2 h-[300px] w-[540px] rounded-full bg-blue-600/8 blur-[130px]" />
 
       <main className="relative z-10 flex-1 mx-auto w-full max-w-5xl px-4 sm:px-6 py-6 sm:py-8 flex flex-col">
-        {/* STATE 1: IDLE — Only shown at start */}
+        {/* STATE 1: IDLE — Clean start hero */}
         {!running && !autoDone && (
           <section className="flex-1 flex flex-col justify-between min-h-[calc(100vh-8rem)]">
             <div className="flex-1 flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-6 pt-2 pb-10">
@@ -110,8 +175,8 @@ export default function App() {
               </h1>
 
               <p className="text-sm sm:text-base text-zinc-400 max-w-lg leading-relaxed">
-                Live animated check for network, display, speakers &amp; mic, camera,
-                keyboard, and hardware stats — instant report when done.
+                Real-time diagnostics for network, display Hz &amp; pixels, speakers,
+                mic loopback, camera, keyboard, trackpad, storage, and CPU/GPU stress.
               </p>
 
               <div className="relative pt-2 w-full sm:w-auto">
@@ -128,15 +193,15 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bottom Step Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-2">
+            {/* 10-Step Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 pt-2">
               {CHECK_LIST.map((c) => (
                 <div
                   key={c.id}
-                  className="rounded-xl bg-white/[0.03] px-3 py-2.5 flex items-center gap-2 text-zinc-400"
+                  className="rounded-xl bg-white/[0.03] px-2.5 py-2.5 flex items-center justify-center gap-1.5 text-zinc-400"
                 >
                   <span>{SMALL_ICON_MAP[c.id]}</span>
-                  <span className="text-xs font-medium text-zinc-300 truncate">
+                  <span className="text-[11px] font-medium text-zinc-300 truncate">
                     {c.shortTitle}
                   </span>
                 </div>
@@ -145,7 +210,7 @@ export default function App() {
           </section>
         )}
 
-        {/* STATE 2: CHECKING — Hero hidden, full-focus live animation stage */}
+        {/* STATE 2: CHECKING — Full-focus live animation stage */}
         {running && (
           <section className="flex-1 flex flex-col justify-between min-h-[calc(100vh-8rem)]">
             <div className="flex-1 flex items-center justify-center py-6">
@@ -172,7 +237,7 @@ export default function App() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 pt-1">
+              <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2 pt-1">
                 {CHECK_LIST.map((c) => {
                   const st = results[c.id].status;
                   const isRunningThis =
@@ -182,7 +247,7 @@ export default function App() {
                   return (
                     <div
                       key={c.id}
-                      className={`rounded-xl p-3 text-left transition-all ${
+                      className={`rounded-xl p-2.5 text-left transition-all ${
                         isRunningThis
                           ? 'bg-blue-500/20 shadow-[0_0_20px_-6px_rgba(59,130,246,0.55)]'
                           : st === 'pass'
@@ -207,16 +272,16 @@ export default function App() {
                           {SMALL_ICON_MAP[c.id]}
                         </span>
                         {isRunningThis ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-300" />
+                          <Loader2 className="h-3 w-3 animate-spin text-blue-300" />
                         ) : st === 'pass' ? (
-                          <Check className="h-3.5 w-3.5 text-blue-400" />
+                          <Check className="h-3 w-3 text-blue-400" />
                         ) : st === 'fail' ? (
-                          <X className="h-3.5 w-3.5 text-rose-400" />
+                          <X className="h-3 w-3 text-rose-400" />
                         ) : (
                           <span className="h-1.5 w-1.5 rounded-full bg-white/20" />
                         )}
                       </div>
-                      <div className="mt-2 text-xs font-semibold text-zinc-100 truncate">
+                      <div className="mt-1.5 text-[11px] font-semibold text-zinc-100 truncate">
                         {c.shortTitle}
                       </div>
                     </div>
@@ -227,15 +292,19 @@ export default function App() {
           </section>
         )}
 
-        {/* STATE 3: REPORT — Shown automatically once checks complete */}
+        {/* STATE 3: REPORT — Score/100, Verdict, Proof Link, History */}
         {!running && autoDone && (
           <section className="flex-1 flex flex-col justify-center py-4">
             <ReportCard
               visibleChecks={CHECK_LIST}
               results={results}
               stats={stats}
+              history={history}
+              isSharedView={isSharedView}
+              sharedDate={sharedDate}
               onRerun={handleRunAll}
               onGoHome={goHome}
+              onClearHistory={handleClearHistory}
             />
           </section>
         )}
@@ -252,7 +321,7 @@ export default function App() {
             <LogoMark size={20} />
             <span className="font-medium text-zinc-300 font-display">OneTabCheck</span>
           </button>
-          <span>One-click live browser diagnostics.</span>
+          <span>Version 2 · Real-time browser diagnostics.</span>
         </div>
       </footer>
     </div>

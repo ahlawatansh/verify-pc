@@ -1,5 +1,18 @@
 import { useEffect, useRef } from 'react';
-import { Volume2, Mic, Camera, Monitor, Keyboard, Cpu, AlertTriangle } from 'lucide-react';
+import {
+  Volume2,
+  Mic,
+  Camera,
+  Monitor,
+  Keyboard,
+  Cpu,
+  AlertTriangle,
+  Maximize2,
+  MousePointer2,
+  HardDrive,
+  Gauge,
+  Check,
+} from 'lucide-react';
 import type { StagePhase } from '../lib/autoCheck';
 
 interface LiveStageProps {
@@ -89,8 +102,8 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
   if (phase.kind === 'idle') return null;
 
   return (
-    <div className="w-full max-w-2xl mx-auto space-y-8">
-      <div className="text-center space-y-2.5">
+    <div className="w-full max-w-2xl mx-auto space-y-7">
+      <div className="text-center space-y-2">
         <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-blue-300">
           <span className="relative flex h-2.5 w-2.5">
             <span className="absolute inline-flex h-full w-full rounded-full bg-blue-400 animate-pulse-ring" />
@@ -101,12 +114,10 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-white">
           {label}
         </h2>
-        <p className="text-sm sm:text-base text-zinc-400 max-w-lg mx-auto">
-          {detail}
-        </p>
+        <p className="text-sm text-zinc-400 max-w-lg mx-auto">{detail}</p>
       </div>
 
-      {/* Network Ping Wave */}
+      {/* 1. Network Ping Wave */}
       {phase.kind === 'network' && (
         <div className="flex items-end gap-3 h-36 px-2">
           {Array.from({ length: phase.total }).map((_, idx) => {
@@ -135,9 +146,23 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         </div>
       )}
 
-      {/* Display / Pixel Sweep */}
+      {/* 2. Display Refresh Rate + Pixel Sweep */}
       {phase.kind === 'screen' && (
         <div className="space-y-4">
+          <div className="flex items-center justify-between text-xs px-1">
+            <span className="font-semibold text-blue-300 tabular-nums">
+              {phase.refreshHz !== null
+                ? `Measured Panel: ${phase.refreshHz} Hz`
+                : 'Measuring refresh rate…'}
+            </span>
+            <button
+              type="button"
+              onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.06] px-2.5 py-1 text-zinc-300 hover:bg-white/[0.12] hover:text-white transition cursor-pointer"
+            >
+              <Maximize2 className="h-3 w-3" /> Fullscreen
+            </button>
+          </div>
           <div
             className="relative h-40 w-full overflow-hidden rounded-2xl transition-colors duration-500 flex items-center justify-center shadow-[0_16px_50px_-12px_rgba(0,0,0,0.65)]"
             style={{ backgroundColor: phase.colorHex }}
@@ -148,27 +173,31 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               {phase.colorName} ({phase.step}/{phase.total})
             </div>
           </div>
-          <div className="grid grid-cols-5 gap-2">
-            {['#020617', '#dc2626', '#16a34a', '#2563eb', '#f8fafc'].map((hex, i) => (
-              <div
-                key={hex}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  i < phase.step ? 'opacity-100 ring-1 ring-white/40' : 'opacity-25'
-                }`}
-                style={{ backgroundColor: hex }}
-              />
-            ))}
+          <div className="grid grid-cols-6 gap-1.5">
+            {['#020617', '#dc2626', '#16a34a', '#2563eb', '#64748b', '#f8fafc'].map(
+              (hex, i) => (
+                <div
+                  key={hex}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    i < phase.step ? 'opacity-100 ring-1 ring-white/40' : 'opacity-25'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ),
+            )}
           </div>
         </div>
       )}
 
-      {/* Combined Speakers + Centered Symmetric Live Microphone Spectrum */}
+      {/* 3 & 4. Combined Speakers + Sweep + Centered Live Microphone FFT */}
       {phase.kind === 'audio' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4">
             <div
               className={`rounded-2xl p-5 transition-all duration-300 ${
-                phase.channel === 'left' || phase.channel === 'stereo'
+                phase.channel === 'left' ||
+                phase.channel === 'stereo' ||
+                phase.channel === 'sweep'
                   ? 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
                   : 'bg-white/[0.03] opacity-40'
               }`}
@@ -178,13 +207,19 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                   <Volume2 className="h-4 w-4 text-blue-400" /> Left Speaker
                 </span>
                 <span className="text-xs font-medium text-blue-300">
-                  {phase.channel === 'left' || phase.channel === 'stereo'
-                    ? 'Playing'
-                    : 'Standby'}
+                  {phase.channel === 'sweep'
+                    ? 'Sweep'
+                    : phase.channel === 'left' || phase.channel === 'stereo'
+                      ? 'Playing'
+                      : 'Standby'}
                 </span>
               </div>
               <EqBars
-                active={phase.channel === 'left' || phase.channel === 'stereo'}
+                active={
+                  phase.channel === 'left' ||
+                  phase.channel === 'stereo' ||
+                  phase.channel === 'sweep'
+                }
                 count={14}
                 heightClass="h-14"
               />
@@ -192,7 +227,9 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
 
             <div
               className={`rounded-2xl p-5 transition-all duration-300 ${
-                phase.channel === 'right' || phase.channel === 'stereo'
+                phase.channel === 'right' ||
+                phase.channel === 'stereo' ||
+                phase.channel === 'sweep'
                   ? 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
                   : 'bg-white/[0.03] opacity-40'
               }`}
@@ -202,13 +239,19 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                   <Volume2 className="h-4 w-4 text-blue-400" /> Right Speaker
                 </span>
                 <span className="text-xs font-medium text-blue-300">
-                  {phase.channel === 'right' || phase.channel === 'stereo'
-                    ? 'Playing'
-                    : 'Standby'}
+                  {phase.channel === 'sweep'
+                    ? 'Sweep'
+                    : phase.channel === 'right' || phase.channel === 'stereo'
+                      ? 'Playing'
+                      : 'Standby'}
                 </span>
               </div>
               <EqBars
-                active={phase.channel === 'right' || phase.channel === 'stereo'}
+                active={
+                  phase.channel === 'right' ||
+                  phase.channel === 'stereo' ||
+                  phase.channel === 'sweep'
+                }
                 count={14}
                 heightClass="h-14"
               />
@@ -241,7 +284,6 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               </span>
             </div>
 
-            {/* Center-mirrored live FFT visualizer (peaks glow in the middle) */}
             <div className="flex items-center justify-center gap-1 h-16 px-1">
               {phase.micBands.map((amp, i) => (
                 <span
@@ -261,7 +303,7 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         </div>
       )}
 
-      {/* Live Camera Preview with Real Brightness / Blocked Detection */}
+      {/* 5. Live Camera Preview */}
       {phase.kind === 'camera' && (
         <div
           className={`relative overflow-hidden rounded-2xl bg-[#050811] aspect-video max-h-72 w-full mx-auto flex items-center justify-center shadow-[0_16px_50px_-12px_rgba(0,0,0,0.7)] ${
@@ -289,12 +331,12 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         </div>
       )}
 
-      {/* Interactive Real-Time Keyboard Verification */}
+      {/* 6. Real Interactive 27-Key Keyboard Verification */}
       {phase.kind === 'keyboard' && (
         <div className="space-y-6">
           <div className="flex items-center justify-center gap-2.5 text-xs font-semibold text-blue-300 tabular-nums">
             <Keyboard className="h-4 w-4" />
-            {phase.pressedCodes.length} pressed · Press the softly glowing keys
+            {phase.pressedCodes.length}/{phase.totalKeys} pressed · Press the softly glowing keys
           </div>
 
           <div className="space-y-2">
@@ -343,7 +385,166 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
         </div>
       )}
 
-      {/* Auto Hardware Detection */}
+      {/* 7. Real Interactive Trackpad & Mouse Pad */}
+      {phase.kind === 'trackpad' && (
+        <div className="space-y-4">
+          <div
+            onMouseMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              const x = ((e.clientX - rect.left) / rect.width) * 100;
+              const y = ((e.clientY - rect.top) / rect.height) * 100;
+              phase.onUpdate({}, { x, y });
+            }}
+            onClick={() => phase.onUpdate({ leftClick: true })}
+            onDoubleClick={() => phase.onUpdate({ doubleClick: true })}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              phase.onUpdate({ rightClick: true });
+            }}
+            onWheel={() => phase.onUpdate({ scrolled: true })}
+            className="relative h-52 w-full rounded-2xl bg-white/[0.03] border border-white/10 overflow-hidden cursor-crosshair select-none flex items-center justify-center"
+          >
+            <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {phase.state.movedPoints.length > 1 && (
+                <polyline
+                  fill="none"
+                  stroke="#60a5fa"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  opacity="0.85"
+                  points={phase.state.movedPoints.map((p) => `${p.x},${p.y}`).join(' ')}
+                />
+              )}
+            </svg>
+            <div className="pointer-events-none flex flex-col items-center gap-1.5 text-zinc-400">
+              <MousePointer2 className="h-5 w-5 text-blue-400" />
+              <span className="text-xs font-medium">
+                Move cursor, Left-click, Right-click, Double-click &amp; Scroll here
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            {[
+              { label: 'Left Click', ok: phase.state.leftClick },
+              { label: 'Right Click', ok: phase.state.rightClick },
+              { label: 'Double Click', ok: phase.state.doubleClick },
+              { label: 'Scroll Wheel', ok: phase.state.scrolled },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className={`rounded-xl px-3 py-2 flex items-center justify-between font-medium transition ${
+                  item.ok
+                    ? 'bg-blue-500/20 text-blue-200'
+                    : 'bg-white/[0.04] text-zinc-500'
+                }`}
+              >
+                <span>{item.label}</span>
+                {item.ok && <Check className="h-3.5 w-3.5 text-blue-300" />}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => phase.onFinish(false)}
+              className="rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 transition cursor-pointer"
+            >
+              Finish Trackpad Check
+            </button>
+            <button
+              type="button"
+              onClick={() => phase.onFinish(true)}
+              className="rounded-xl bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.1] transition cursor-pointer"
+            >
+              Skip (Mark Issue)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 8. Storage Speed Benchmark */}
+      {phase.kind === 'storage' && (
+        <div className="flex flex-col items-center gap-5 py-4">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-400">
+            <HardDrive className={`h-7 w-7 ${phase.stage !== 'done' ? 'animate-pulse' : ''}`} />
+          </div>
+          <div className="grid grid-cols-3 gap-3 w-full max-w-md text-center">
+            <div className="rounded-xl bg-white/[0.04] p-3">
+              <div className="text-[11px] text-zinc-500">Write (2 MB)</div>
+              <div className="mt-1 text-sm font-bold text-white tabular-nums">
+                {phase.writeMs !== null ? `${phase.writeMs} ms` : 'Writing…'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-white/[0.04] p-3">
+              <div className="text-[11px] text-zinc-500">Read (2 MB)</div>
+              <div className="mt-1 text-sm font-bold text-white tabular-nums">
+                {phase.readMs !== null ? `${phase.readMs} ms` : phase.stage === 'read' ? 'Reading…' : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl bg-blue-500/15 p-3">
+              <div className="text-[11px] text-blue-300">Speed</div>
+              <div className="mt-1 text-sm font-bold text-blue-200 tabular-nums">
+                {phase.mbps !== null ? `~${phase.mbps} MB/s` : '—'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 9. Live CPU/GPU Stress & Drain Benchmark */}
+      {phase.kind === 'stress' && (
+        <div className="space-y-5 max-w-lg mx-auto">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs text-zinc-400">
+              <span className="inline-flex items-center gap-1.5 font-medium text-blue-300">
+                <Gauge className="h-4 w-4" /> Stress Load Progress
+              </span>
+              <span className="font-semibold text-white tabular-nums">
+                {phase.progressPct}%
+              </span>
+            </div>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full bg-gradient-to-r from-blue-600 to-blue-300 transition-all duration-100"
+                style={{ width: `${phase.progressPct}%` }}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 text-center">
+            <div className="rounded-2xl bg-white/[0.04] p-4">
+              <div className="text-[11px] text-zinc-500">Live FPS</div>
+              <div className="mt-1 text-2xl font-bold text-white tabular-nums">
+                {phase.fps}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-white/[0.04] p-4">
+              <div className="text-[11px] text-zinc-500">Avg / Min FPS</div>
+              <div className="mt-1 text-lg font-bold text-blue-300 tabular-nums">
+                {phase.avgFps} / {phase.minFps}
+              </div>
+            </div>
+            <div className="rounded-2xl bg-white/[0.04] p-4">
+              <div className="text-[11px] text-zinc-500">CPU Ops/s</div>
+              <div className="mt-1 text-lg font-bold text-white tabular-nums">
+                {(phase.opsPerSec / 1_000_000).toFixed(2)}M
+              </div>
+            </div>
+          </div>
+
+          {phase.batteryStart !== null && (
+            <div className="text-center text-xs text-zinc-400 tabular-nums">
+              Battery monitor: {phase.batteryStart}% start
+              {phase.batteryNow !== null ? ` → ${phase.batteryNow}% now` : ''}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 10. Auto Hardware Detection */}
       {phase.kind === 'battery' && (
         <div className="flex flex-col items-center text-center gap-4 py-6">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-500/15 text-blue-400">
