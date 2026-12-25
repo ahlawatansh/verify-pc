@@ -6,6 +6,8 @@ import {
   X,
   RotateCcw,
   Share2,
+  ShieldCheck,
+  ShieldAlert,
   History,
   Trash2,
   Mic,
@@ -24,6 +26,7 @@ import {
   computeBuyScore,
   encodeProofUrl,
   type HistorySnapshot,
+  type ReportMeta,
 } from '../lib/v2Utils';
 import type { DeviceStats } from '../lib/deviceStats';
 import type { CheckId, CheckMeta, ResultsMap } from '../types';
@@ -32,9 +35,9 @@ interface ReportCardProps {
   visibleChecks: CheckMeta[];
   results: ResultsMap;
   stats: DeviceStats | null;
+  meta: ReportMeta | null;
   history: HistorySnapshot[];
   isSharedView?: boolean;
-  sharedDate?: string;
   onRerun: () => void;
   onGoHome: () => void;
   onClearHistory: () => void;
@@ -57,9 +60,9 @@ export function ReportCard({
   visibleChecks,
   results,
   stats,
+  meta,
   history,
   isSharedView = false,
-  sharedDate,
   onRerun,
   onGoHome,
   onClearHistory,
@@ -69,8 +72,11 @@ export function ReportCard({
   const [shared, setShared] = useState(false);
 
   const buyScore = computeBuyScore(results);
-  const reportDate = sharedDate
-    ? new Date(sharedDate).toLocaleDateString()
+  const formattedTime = meta
+    ? new Date(meta.timestamp).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      })
     : new Date().toLocaleDateString();
 
   const downloadPng = async () => {
@@ -92,7 +98,7 @@ export function ReportCard({
   };
 
   const shareReport = async () => {
-    const url = encodeProofUrl(results, stats, buyScore.score);
+    const url = encodeProofUrl(results, stats, buyScore.score, meta);
     if (navigator.share) {
       try {
         await navigator.share({
@@ -132,7 +138,7 @@ export function ReportCard({
               <p className="text-xs sm:text-sm text-zinc-400">
                 {isSharedView ? 'Shared Proof Snapshot' : 'Full System Diagnostic'}
                 {'\u2003'}
-                {reportDate}
+                {formattedTime}
               </p>
             </div>
           </button>
@@ -142,6 +148,41 @@ export function ReportCard({
             <span className="text-base font-medium text-zinc-500">/100</span>
           </div>
         </div>
+
+        {/* Authenticity Seal: Report ID, Public IP, SHA-256 Hash */}
+        {meta && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/[0.03] px-4 py-3 text-xs">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-zinc-300 tabular-nums">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                {meta.verified ? (
+                  <ShieldCheck className="h-4 w-4 text-blue-400" />
+                ) : (
+                  <ShieldAlert className="h-4 w-4 text-rose-400" />
+                )}
+                {meta.reportId}
+              </span>
+              {meta.publicIp && (
+                <span className="text-zinc-400">
+                  IP{'\u2003'}
+                  <span className="text-zinc-200 font-medium">{meta.publicIp}</span>
+                </span>
+              )}
+              <span className="text-zinc-400">
+                SHA-256{'\u2003'}
+                <span className="text-zinc-200 font-medium">{meta.hash}</span>
+              </span>
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                meta.verified
+                  ? 'bg-blue-500/15 text-blue-300'
+                  : 'bg-rose-500/15 text-rose-300'
+              }`}
+            >
+              {meta.verified ? 'Integrity Verified' : 'Link Modified'}
+            </span>
+          </div>
+        )}
 
         {/* Auto-detected Hardware Stats */}
         {stats && (

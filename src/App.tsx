@@ -25,11 +25,14 @@ import { runFullAutoCheck, type StagePhase } from './lib/autoCheck';
 import {
   clearHistory,
   computeBuyScore,
+  createReportMeta,
   decodeProofFromHash,
+  fetchPublicIpSafe,
   loadHistory,
   parseFirstNumber,
   saveHistorySnapshot,
   type HistorySnapshot,
+  type ReportMeta,
 } from './lib/v2Utils';
 import type { DeviceStats } from './lib/deviceStats';
 import { LogoMark } from './components/LogoMark';
@@ -52,6 +55,7 @@ const SMALL_ICON_MAP: Record<CheckId, React.ReactNode> = {
 export default function App() {
   const [results, setResults] = useState<ResultsMap>(DEFAULT_RESULTS);
   const [stats, setStats] = useState<DeviceStats | null>(null);
+  const [reportMeta, setReportMeta] = useState<ReportMeta | null>(null);
   const [history, setHistory] = useState<HistorySnapshot[]>(() => loadHistory());
   const [running, setRunning] = useState(false);
   const [activeCheck, setActiveCheck] = useState<CheckId | null>(null);
@@ -60,18 +64,18 @@ export default function App() {
   const [stagePhase, setStagePhase] = useState<StagePhase>({ kind: 'idle' });
   const [autoDone, setAutoDone] = useState(false);
   const [isSharedView, setIsSharedView] = useState(false);
-  const [sharedDate, setSharedDate] = useState<string | undefined>(undefined);
 
   // Load shared proof link (#proof=...) automatically if opened
   useEffect(() => {
-    const shared = decodeProofFromHash();
-    if (shared) {
-      setResults(shared.results);
-      setStats(shared.stats);
-      setSharedDate(shared.date);
-      setIsSharedView(true);
-      setAutoDone(true);
-    }
+    void decodeProofFromHash().then((shared) => {
+      if (shared) {
+        setResults(shared.results);
+        setStats(shared.stats);
+        setReportMeta(shared.meta);
+        setIsSharedView(true);
+        setAutoDone(true);
+      }
+    });
   }, []);
 
   const goHome = () => {
@@ -80,7 +84,7 @@ export default function App() {
       window.history.replaceState(null, '', window.location.pathname);
     }
     setIsSharedView(false);
-    setSharedDate(undefined);
+    setReportMeta(null);
     setAutoDone(false);
     setActiveCheck(null);
     setStagePhase({ kind: 'idle' });
@@ -95,13 +99,14 @@ export default function App() {
       window.history.replaceState(null, '', window.location.pathname);
     }
     setIsSharedView(false);
-    setSharedDate(undefined);
+    setReportMeta(null);
     setRunning(true);
     setAutoDone(false);
     setStats(null);
     setResults(DEFAULT_RESULTS);
 
     const latestResults: ResultsMap = { ...DEFAULT_RESULTS };
+    const ipPromise = fetchPublicIpSafe();
 
     const detected = await runFullAutoCheck({
       onStart: (id, label, detail) => {
@@ -119,6 +124,10 @@ export default function App() {
       },
       onStats: (s) => setStats(s),
     });
+
+    const publicIp = await ipPromise;
+    const meta = await createReportMeta(latestResults, detected, publicIp);
+    setReportMeta(meta);
 
     const buyScore = computeBuyScore(latestResults);
     const passed = CHECK_LIST.filter((c) => latestResults[c.id].status === 'pass').length;
@@ -299,9 +308,9 @@ export default function App() {
               visibleChecks={CHECK_LIST}
               results={results}
               stats={stats}
+              meta={reportMeta}
               history={history}
               isSharedView={isSharedView}
-              sharedDate={sharedDate}
               onRerun={handleRunAll}
               onGoHome={goHome}
               onClearHistory={handleClearHistory}

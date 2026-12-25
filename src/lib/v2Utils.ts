@@ -9,6 +9,14 @@ export interface BuyScoreResult {
   summary: string;
 }
 
+export interface ReportMeta {
+  reportId: string;
+  timestamp: string;
+  publicIp: string | null;
+  hash: string;
+  verified: boolean;
+}
+
 export interface HistorySnapshot {
   id: string;
   timestamp: string;
@@ -73,7 +81,96 @@ export function computeBuyScore(results: ResultsMap): BuyScoreResult {
   };
 }
 
-export function saveHistorySnapshot(entry: Omit<HistorySnapshot, 'id' | 'timestamp'>): HistorySnapshot[] {
+export async function fetchPublicIpSafe(): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch('https://api.ipify.org?format=json', {
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ip?: string };
+    return data?.ip || null;
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function canonicalPayload(
+  results: ResultsMap,
+  stats: DeviceStats | null,
+  timestamp: string,
+  publicIp: string | null,
+): string {
+  const r = CHECK_LIST.map((c) => ({
+    id: c.id,
+    st: results[c.id]?.status ?? 'pending',
+    n: results[c.id]?.note ?? '',
+  }));
+  return JSON.stringify({
+    v: 2,
+    t: timestamp,
+    ip: publicIp ?? '',
+    hw: stats
+      ? {
+          os: stats.os,
+          br: stats.browser,
+          cpu: stats.cpuThreads,
+          ram: stats.ram,
+          gpu: stats.gpu,
+          scr: stats.screen,
+        }
+      : null,
+    r,
+  });
+}
+
+export async function computeIntegrityHash(
+  results: ResultsMap,
+  stats: DeviceStats | null,
+  timestamp: string,
+  publicIp: string | null,
+): Promise<string> {
+  const raw = canonicalPayload(results, stats, timestamp, publicIp);
+  try {
+    const data = new TextEncoder().encode(raw);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    const bytes = Array.from(new Uint8Array(buf));
+    return bytes.map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16).toUpperCase();
+  } catch {
+    // Fallback deterministic non-crypto checksum if SubtleCrypto unavailable
+    let h = 2166136261;
+    for (let i = 0; i < raw.length; i++) {
+      h ^= raw.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(16).padStart(8, '0').toUpperCase();
+  }
+}
+
+export async function createReportMeta(
+  results: ResultsMap,
+  stats: DeviceStats | null,
+  publicIp: string | null,
+  timestamp = new Date().toISOString(),
+): Promise<ReportMeta> {
+  const hash = await computeIntegrityHash(results, stats, timestamp, publicIp);
+  const reportId = `OTC-${hash.slice(0, 4)}-${hash.slice(4, 8)}`;
+  return {
+    reportId,
+    timestamp,
+    publicIp,
+    hash,
+    verified: true,
+  };
+}
+
+export function saveHistorySnapshot(
+  entry: Omit<HistorySnapshot, 'id' | 'timestamp'>,
+): HistorySnapshot[] {
   const nextItem: HistorySnapshot = {
     ...entry,
     id: `${Date.now()}`,
@@ -112,6 +209,8 @@ export interface SharedProofPayload {
   v: 2;
   d: string;
   s: number;
+  ip?: string | null;
+  h?: string;
   r: Record<CheckId, { st: 'pass' | 'fail' | 'pending'; n?: string }>;
   hw?: DeviceStats | null;
 }
@@ -120,6 +219,7 @@ export function encodeProofUrl(
   results: ResultsMap,
   stats: DeviceStats | null,
   score: number,
+  meta: ReportMeta | null,
 ): string {
   const compact: SharedProofPayload['r'] = {} as SharedProofPayload['r'];
   for (const c of CHECK_LIST) {
@@ -130,8 +230,10 @@ export function encodeProofUrl(
   }
   const payload: SharedProofPayload = {
     v: 2,
-    d: new Date().toISOString(),
+    d: meta?.timestamp ?? new Date().toISOString(),
     s: score,
+    ip: meta?.publicIp ?? null,
+    h: meta?.hash,
     r: compact,
     hw: stats,
   };
@@ -143,11 +245,11 @@ export function encodeProofUrl(
   return `${window.location.origin}${window.location.pathname}#proof=${b64}`;
 }
 
-export function decodeProofFromHash(): {
+export async function decodeProofFromHash(): Promise<{
   results: ResultsMap;
   stats: DeviceStats | null;
-  date: string;
-} | null {
+  meta: ReportMeta;
+} | null> {
   try {
     const hash = window.location.hash;
     if (!hash.startsWith('#proof=')) return null;
@@ -167,10 +269,26 @@ export function decodeProofFromHash(): {
         note: entry?.n,
       };
     }
+
+    const expected = await computeIntegrityHash(
+      results,
+      parsed.hw ?? null,
+      parsed.d,
+      parsed.ip ?? null,
+    );
+    const verified = parsed.h ? parsed.h === expected : false;
+    const displayHash = parsed.h || expected;
+
     return {
       results,
       stats: parsed.hw ?? null,
-      date: parsed.d,
+      meta: {
+        reportId: `OTC-${displayHash.slice(0, 4)}-${displayHash.slice(4, 8)}`,
+        timestamp: parsed.d,
+        publicIp: parsed.ip ?? null,
+        hash: displayHash,
+        verified,
+      },
     };
   } catch {
     return null;

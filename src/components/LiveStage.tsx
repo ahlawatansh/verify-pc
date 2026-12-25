@@ -357,6 +357,16 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               </div>
             ))}
           </div>
+
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => phase.onFinish(true)}
+              className="rounded-xl bg-rose-500/12 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/22 transition cursor-pointer"
+            >
+              Dead key found? Mark issue &amp; continue
+            </button>
+          </div>
         </div>
       )}
 
@@ -419,6 +429,16 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                 {item.ok && <Check className="h-3.5 w-3.5 text-blue-300" />}
               </div>
             ))}
+          </div>
+
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => phase.onFinish(true)}
+              className="rounded-xl bg-rose-500/12 px-4 py-2 text-xs font-medium text-rose-300 hover:bg-rose-500/22 transition cursor-pointer"
+            >
+              Action not working? Mark issue &amp; continue
+            </button>
           </div>
         </div>
       )}
