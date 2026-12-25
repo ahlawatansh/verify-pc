@@ -102,33 +102,33 @@ export function ReportCard({
   return (
     <div className="w-full space-y-7">
       <div className="space-y-7 py-2">
-        {/* Report Title + Share Button + Score */}
+        {/* Report Title + Share (left of score with spacing) + Score */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
-          <div className="flex flex-wrap items-center gap-3.5">
-            <button
-              type="button"
-              onClick={onGoHome}
-              className="flex items-center gap-3.5 text-left hover:opacity-85 transition cursor-pointer"
-            >
-              <LogoMark size={40} />
-              <div>
-                <h1 className="text-xl sm:text-2xl tracking-tight font-display flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="font-medium text-zinc-100">Verify</span>
-                    <span className="inline-flex items-center justify-center rounded-md border border-blue-400/50 bg-blue-500/15 px-1.5 py-0.5 text-[0.78em] leading-none font-extrabold text-blue-400 shadow-[inset_0_-1px_0_rgba(59,130,246,0.35)]">
-                      PC
-                    </span>
+          <button
+            type="button"
+            onClick={onGoHome}
+            className="flex items-center gap-3.5 text-left hover:opacity-85 transition cursor-pointer"
+          >
+            <LogoMark size={40} />
+            <div>
+              <h1 className="text-xl sm:text-2xl tracking-tight font-display flex items-center gap-2">
+                <span className="inline-flex items-center gap-1">
+                  <span className="font-medium text-zinc-100">Verify</span>
+                  <span className="inline-flex items-center justify-center rounded-md border border-blue-400/50 bg-blue-500/15 px-1.5 py-0.5 text-[0.78em] leading-none font-extrabold text-blue-400 shadow-[inset_0_-1px_0_rgba(59,130,246,0.35)]">
+                    PC
                   </span>
-                  <span className="font-semibold text-zinc-300">Report</span>
-                </h1>
-                <p className="text-xs sm:text-sm text-zinc-400">
-                  {isSharedView ? 'Read-Only Stored Report' : 'Full System Diagnostic'}
-                  {'\u2003'}
-                  {formattedTime}
-                </p>
-              </div>
-            </button>
+                </span>
+                <span className="font-semibold text-zinc-300">Report</span>
+              </h1>
+              <p className="text-xs sm:text-sm text-zinc-400">
+                {isSharedView ? 'Read-Only Stored Report' : 'Full System Diagnostic'}
+                {'\u2003'}
+                {formattedTime}
+              </p>
+            </div>
+          </button>
 
+          <div className="flex items-center gap-5">
             <button
               type="button"
               onClick={shareReport}
@@ -145,11 +145,11 @@ export function ReportCard({
                 </>
               )}
             </button>
-          </div>
 
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-white tabular-nums leading-none">
-            {buyScore.score}
-            <span className="text-base font-medium text-zinc-500">/100</span>
+            <div className="text-3xl sm:text-4xl font-bold tracking-tight text-white tabular-nums leading-none">
+              {buyScore.score}
+              <span className="text-base font-medium text-zinc-500">/100</span>
+            </div>
           </div>
         </div>
 
