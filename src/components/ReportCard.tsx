@@ -301,7 +301,7 @@ export function ReportCard({
             <History className="h-3.5 w-3.5 text-blue-400" />
             Previous Reports for {meta?.deviceId} ({deviceHistory.length})
           </div>
-          <div className="flex flex-nowrap gap-2.5 overflow-x-auto pb-2 snap-x snap-mandatory text-xs">
+          <div className="no-scrollbar flex flex-nowrap gap-2.5 overflow-x-auto pl-1.5 pr-1 py-1 snap-x snap-mandatory text-xs">
             {deviceHistory.map((row) => {
               const isCurrent = row.id === meta?.reportId;
               return (
