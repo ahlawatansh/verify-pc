@@ -366,20 +366,13 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
             ))}
           </div>
 
-          <div className="flex items-center justify-center gap-3">
+          <div className="flex items-center justify-center">
             <button
               type="button"
               onClick={() => phase.onFinish(false)}
               className="rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 transition cursor-pointer"
             >
-              Finish Keyboard Check ({phase.pressedCodes.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => phase.onFinish(true)}
-              className="rounded-xl bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.1] transition cursor-pointer"
-            >
-              Skip (Mark Issue)
+              Finish Keyboard Check ({phase.pressedCodes.length}/{phase.totalKeys})
             </button>
           </div>
         </div>
@@ -446,20 +439,13 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
             ))}
           </div>
 
-          <div className="flex items-center justify-center gap-3 pt-1">
+          <div className="flex items-center justify-center pt-1">
             <button
               type="button"
               onClick={() => phase.onFinish(false)}
               className="rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 transition cursor-pointer"
             >
               Finish Trackpad Check
-            </button>
-            <button
-              type="button"
-              onClick={() => phase.onFinish(true)}
-              className="rounded-xl bg-white/[0.06] px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.1] transition cursor-pointer"
-            >
-              Skip (Mark Issue)
             </button>
           </div>
         </div>

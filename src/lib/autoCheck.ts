@@ -441,7 +441,7 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     cb.onResult({
       id: 'mic',
       status: 'fail',
-      note: `No signal detected (Peak ${peak}%)`,
+      note: 'No sound detected',
     });
   } else {
     cb.onResult({
