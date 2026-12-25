@@ -1,10 +1,7 @@
-import { useRef, useState } from 'react';
-import { toPng } from 'html-to-image';
+import { useState } from 'react';
 import {
-  Download,
   Check,
   X,
-  RotateCcw,
   Share2,
   ShieldCheck,
   ShieldAlert,
@@ -62,11 +59,8 @@ export function ReportCard({
   cloudSaved,
   isSharedView = false,
   onSelectReport,
-  onRerun,
   onGoHome,
 }: ReportCardProps) {
-  const cardRef = useRef<HTMLDivElement | null>(null);
-  const [downloading, setDownloading] = useState(false);
   const [shared, setShared] = useState(false);
 
   const buyScore = computeBuyScore(results);
@@ -82,24 +76,6 @@ export function ReportCard({
     meta && (cloudSaved || isSharedView)
       ? buildShortReportUrl(meta.reportId)
       : encodeProofUrl(results, stats, buyScore.score, meta);
-
-  const downloadPng = async () => {
-    if (!cardRef.current) return;
-    setDownloading(true);
-    try {
-      const dataUrl = await toPng(cardRef.current, {
-        cacheBust: true,
-        pixelRatio: 2,
-        backgroundColor: '#020308',
-      });
-      const link = document.createElement('a');
-      link.download = `verifypc-${meta?.reportId || buyScore.score}.png`;
-      link.href = dataUrl;
-      link.click();
-    } finally {
-      setDownloading(false);
-    }
-  };
 
   const shareReport = async () => {
     if (navigator.share) {
@@ -125,8 +101,8 @@ export function ReportCard({
 
   return (
     <div className="w-full space-y-7">
-      <div ref={cardRef} className="space-y-7 py-2">
-        {/* Report Title + Score */}
+      <div className="space-y-7 py-2">
+        {/* Report Title + Score + Compact Share Button */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
           <button
             type="button"
@@ -152,9 +128,27 @@ export function ReportCard({
             </div>
           </button>
 
-          <div className="text-3xl sm:text-4xl font-bold tracking-tight text-white tabular-nums leading-none">
-            {buyScore.score}
-            <span className="text-base font-medium text-zinc-500">/100</span>
+          <div className="flex items-center gap-3.5">
+            <div className="text-3xl sm:text-4xl font-bold tracking-tight text-white tabular-nums leading-none">
+              {buyScore.score}
+              <span className="text-base font-medium text-zinc-500">/100</span>
+            </div>
+            <button
+              type="button"
+              onClick={shareReport}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500/15 px-3.5 py-2 text-xs font-semibold text-blue-200 hover:bg-blue-500/25 transition cursor-pointer"
+              title="Share read-only report link"
+            >
+              {shared ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-blue-300" /> Copied
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" /> Share
+                </>
+              )}
+            </button>
           </div>
         </div>
 
@@ -297,41 +291,6 @@ export function ReportCard({
             })}
           </div>
         </div>
-      </div>
-
-      {/* Compact Actions */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <button
-          type="button"
-          onClick={downloadPng}
-          disabled={downloading}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 disabled:opacity-60 transition cursor-pointer"
-        >
-          <Download className="h-3.5 w-3.5" />
-          {downloading ? 'Generating PNG…' : 'Download Report PNG'}
-        </button>
-        <button
-          type="button"
-          onClick={shareReport}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500/15 px-4 py-2 text-xs font-medium text-blue-200 hover:bg-blue-500/25 transition cursor-pointer"
-        >
-          {shared ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-blue-300" /> Link Copied
-            </>
-          ) : (
-            <>
-              <Share2 className="h-3.5 w-3.5" /> Share
-            </>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={onRerun}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.09] hover:text-white transition cursor-pointer"
-        >
-          <RotateCcw className="h-3.5 w-3.5" /> Run Again
-        </button>
       </div>
 
       {/* Per-PC Previous Reports fetched live from Supabase Postgres */}
