@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import {
   Mic,
   Camera,
@@ -399,6 +400,7 @@ export default function App() {
           <span>Unmute your mic &amp; clean device camera.</span>
         </div>
       </footer>
+      <Analytics />
     </div>
   );
 }
