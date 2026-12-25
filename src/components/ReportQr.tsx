@@ -16,7 +16,7 @@ export function ReportQr({ value, size = 94 }: ReportQrProps) {
       margin: 0,
       width: 360,
       color: {
-        dark: '#60a5fa',
+        dark: '#ffffff',
         light: '#00000000',
       },
     })
@@ -36,7 +36,7 @@ export function ReportQr({ value, size = 94 }: ReportQrProps) {
     return (
       <div
         style={{ width: size, height: size }}
-        className="shrink-0 rounded-lg bg-blue-500/10 animate-pulse"
+        className="shrink-0 rounded-lg bg-white/10 animate-pulse"
       />
     );
   }
@@ -51,7 +51,7 @@ export function ReportQr({ value, size = 94 }: ReportQrProps) {
         width={size}
         height={size}
         alt="QR code for stored VerifyPC report"
-        className="block pointer-events-none drop-shadow-[0_0_8px_rgba(96,165,250,0.6)]"
+        className="block pointer-events-none drop-shadow-[0_0_6px_rgba(255,255,255,0.28)]"
         style={{ imageRendering: 'pixelated' }}
       />
     </div>
