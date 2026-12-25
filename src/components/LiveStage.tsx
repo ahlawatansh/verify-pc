@@ -57,36 +57,6 @@ const KEY_ROWS: Array<Array<{ code: string; label: string; wide?: boolean }>> = 
   [{ code: 'Space', label: 'Space', wide: true }],
 ];
 
-function EqBars({
-  active,
-  count = 14,
-  heightClass = 'h-12',
-}: {
-  active: boolean;
-  count?: number;
-  heightClass?: string;
-}) {
-  return (
-    <div className={`flex items-end justify-center gap-1.5 ${heightClass}`}>
-      {Array.from({ length: count }).map((_, i) => (
-        <span
-          key={i}
-          className={`w-1.5 rounded-full transition-all ${
-            active
-              ? 'bg-gradient-to-t from-blue-600 to-blue-300 animate-eq'
-              : 'bg-white/10 h-2'
-          }`}
-          style={{
-            height: active ? '100%' : '18%',
-            animationDelay: active ? `${(i % 5) * 0.09}s` : undefined,
-            animationDuration: active ? `${0.48 + (i % 4) * 0.1}s` : undefined,
-          }}
-        />
-      ))}
-    </div>
-  );
-}
-
 export function LiveStage({ phase, label, detail }: LiveStageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -182,86 +152,140 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
       )}
 
       {/* 3 & 4. Combined Speakers + Sweep + Centered Live Microphone FFT */}
-      {phase.kind === 'audio' && (
+      {phase.kind === 'audio' && (() => {
+        const leftActive =
+          phase.channel === 'left' ||
+          phase.channel === 'stereo' ||
+          phase.channel === 'sweep';
+        const rightActive =
+          phase.channel === 'right' ||
+          phase.channel === 'stereo' ||
+          phase.channel === 'sweep';
+        const noSignal = phase.micActive && !phase.micDetectedTone;
+        return (
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4">
             <div
               className={`rounded-2xl p-5 transition-all duration-300 ${
-                phase.channel === 'left' ||
-                phase.channel === 'stereo' ||
-                phase.channel === 'sweep'
-                  ? 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
+                leftActive
+                  ? noSignal
+                    ? 'bg-rose-500/16 shadow-[0_0_32px_-8px_rgba(244,63,94,0.48)]'
+                    : 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
                   : 'bg-white/[0.03] opacity-40'
               }`}
             >
               <div className="flex items-center justify-between mb-4">
                 <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-                  <Volume2 className="h-4 w-4 text-blue-400" /> Left Speaker
+                  <Volume2
+                    className={`h-4 w-4 ${leftActive && noSignal ? 'text-rose-400' : 'text-blue-400'}`}
+                  />{' '}
+                  Left Speaker
                 </span>
-                <span className="text-xs font-medium text-blue-300">
+                <span
+                  className={`text-xs font-medium ${leftActive && noSignal ? 'text-rose-300' : 'text-blue-300'}`}
+                >
                   {phase.channel === 'sweep'
                     ? 'Sweep'
-                    : phase.channel === 'left' || phase.channel === 'stereo'
-                      ? 'Playing'
+                    : leftActive
+                      ? noSignal
+                        ? 'No signal'
+                        : 'Playing'
                       : 'Standby'}
                 </span>
               </div>
-              <EqBars
-                active={
-                  phase.channel === 'left' ||
-                  phase.channel === 'stereo' ||
-                  phase.channel === 'sweep'
-                }
-                count={14}
-                heightClass="h-14"
-              />
+              <div className="flex items-end justify-center gap-1.5 h-14">
+                {Array.from({ length: 14 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`w-1.5 rounded-full transition-all ${
+                      leftActive
+                        ? noSignal
+                          ? 'bg-gradient-to-t from-rose-600 to-rose-300 animate-eq'
+                          : 'bg-gradient-to-t from-blue-600 to-blue-300 animate-eq'
+                        : 'bg-white/10 h-2'
+                    }`}
+                    style={{
+                      height: leftActive ? '100%' : '18%',
+                      animationDelay: leftActive ? `${(i % 5) * 0.09}s` : undefined,
+                      animationDuration: leftActive ? `${0.48 + (i % 4) * 0.1}s` : undefined,
+                    }}
+                  />
+                ))}
+              </div>
             </div>
 
             <div
               className={`rounded-2xl p-5 transition-all duration-300 ${
-                phase.channel === 'right' ||
-                phase.channel === 'stereo' ||
-                phase.channel === 'sweep'
-                  ? 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
+                rightActive
+                  ? noSignal
+                    ? 'bg-rose-500/16 shadow-[0_0_32px_-8px_rgba(244,63,94,0.48)]'
+                    : 'bg-blue-500/18 shadow-[0_0_32px_-8px_rgba(59,130,246,0.55)]'
                   : 'bg-white/[0.03] opacity-40'
               }`}
             >
               <div className="flex items-center justify-between mb-4">
                 <span className="inline-flex items-center gap-2 text-sm font-semibold text-white">
-                  <Volume2 className="h-4 w-4 text-blue-400" /> Right Speaker
+                  <Volume2
+                    className={`h-4 w-4 ${rightActive && noSignal ? 'text-rose-400' : 'text-blue-400'}`}
+                  />{' '}
+                  Right Speaker
                 </span>
-                <span className="text-xs font-medium text-blue-300">
+                <span
+                  className={`text-xs font-medium ${rightActive && noSignal ? 'text-rose-300' : 'text-blue-300'}`}
+                >
                   {phase.channel === 'sweep'
                     ? 'Sweep'
-                    : phase.channel === 'right' || phase.channel === 'stereo'
-                      ? 'Playing'
+                    : rightActive
+                      ? noSignal
+                        ? 'No signal'
+                        : 'Playing'
                       : 'Standby'}
                 </span>
               </div>
-              <EqBars
-                active={
-                  phase.channel === 'right' ||
-                  phase.channel === 'stereo' ||
-                  phase.channel === 'sweep'
-                }
-                count={14}
-                heightClass="h-14"
-              />
+              <div className="flex items-end justify-center gap-1.5 h-14">
+                {Array.from({ length: 14 }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`w-1.5 rounded-full transition-all ${
+                      rightActive
+                        ? noSignal
+                          ? 'bg-gradient-to-t from-rose-600 to-rose-300 animate-eq'
+                          : 'bg-gradient-to-t from-blue-600 to-blue-300 animate-eq'
+                        : 'bg-white/10 h-2'
+                    }`}
+                    style={{
+                      height: rightActive ? '100%' : '18%',
+                      animationDelay: rightActive ? `${(i % 5) * 0.09}s` : undefined,
+                      animationDuration: rightActive ? `${0.48 + (i % 4) * 0.1}s` : undefined,
+                    }}
+                  />
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="space-y-3 pt-1">
-            <div className="flex items-center justify-between gap-3 px-1">
+          <div
+            className={`space-y-3 rounded-2xl p-4 transition-colors duration-300 ${
+              noSignal ? 'bg-rose-500/[0.08]' : 'bg-transparent'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div
                   className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
-                    phase.micDetectedTone
-                      ? 'bg-blue-500/35 text-blue-100'
-                      : 'bg-blue-500/20 text-blue-300'
+                    noSignal
+                      ? 'bg-rose-500/25 text-rose-300'
+                      : phase.micDetectedTone
+                        ? 'bg-blue-500/35 text-blue-100'
+                        : 'bg-blue-500/20 text-blue-300'
                   }`}
                 >
                   {phase.micActive && (
-                    <span className="absolute inset-0 rounded-full bg-blue-400/40 animate-pulse-ring" />
+                    <span
+                      className={`absolute inset-0 rounded-full animate-pulse-ring ${
+                        noSignal ? 'bg-rose-400/35' : 'bg-blue-400/40'
+                      }`}
+                    />
                   )}
                   <Mic className="relative h-4 w-4" />
                 </div>
@@ -269,7 +293,11 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                   {phase.micNote}
                 </span>
               </div>
-              <span className="text-xs font-semibold text-blue-300 tabular-nums whitespace-nowrap">
+              <span
+                className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                  noSignal ? 'text-rose-300' : 'text-blue-300'
+                }`}
+              >
                 {phase.micActive
                   ? `Level ${phase.micLevel}%\u2003Peak ${phase.micPeak}%`
                   : phase.freq}
@@ -282,9 +310,11 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                   key={i}
                   className={`w-2 rounded-full transition-all duration-75 ${
                     phase.micActive
-                      ? amp > 40
-                        ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
-                        : 'bg-blue-500/45'
+                      ? noSignal
+                        ? 'bg-rose-500/45'
+                        : amp > 40
+                          ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
+                          : 'bg-blue-500/45'
                       : 'bg-white/10'
                   }`}
                   style={{ height: `${Math.max(12, amp)}%` }}
@@ -293,21 +323,30 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Dedicated Fallback Microphone Check (isolates Speaker vs Mic fault) */}
       {phase.kind === 'micOnly' && (
-        <div className="space-y-5 max-w-xl mx-auto">
-          <div className="flex items-center justify-between gap-3 px-1">
+        <div
+          className={`space-y-5 max-w-xl mx-auto rounded-2xl p-5 transition-colors duration-300 ${
+            phase.heard ? 'bg-blue-500/10' : 'bg-rose-500/10'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <div
                 className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                   phase.heard
                     ? 'bg-blue-500/35 text-blue-100'
-                    : 'bg-blue-500/20 text-blue-300'
+                    : 'bg-rose-500/25 text-rose-300'
                 }`}
               >
-                <span className="absolute inset-0 rounded-full bg-blue-400/35 animate-pulse-ring" />
+                <span
+                  className={`absolute inset-0 rounded-full animate-pulse-ring ${
+                    phase.heard ? 'bg-blue-400/35' : 'bg-rose-400/35'
+                  }`}
+                />
                 <Mic className="relative h-4 w-4" />
               </div>
               <span className="text-sm font-medium text-zinc-200 truncate">
@@ -316,7 +355,11 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
                   : 'Say "Hello" or clap loudly…'}
               </span>
             </div>
-            <span className="text-xs font-semibold text-blue-300 tabular-nums whitespace-nowrap">
+            <span
+              className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
+                phase.heard ? 'text-blue-300' : 'text-rose-300'
+              }`}
+            >
               {phase.secondsLeft}s left{'\u2003'}Peak {phase.micPeak}%
             </span>
           </div>
@@ -326,9 +369,11 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
               <span
                 key={i}
                 className={`w-2 rounded-full transition-all duration-75 ${
-                  amp > 38
-                    ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
-                    : 'bg-blue-500/45'
+                  phase.heard
+                    ? amp > 38
+                      ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
+                      : 'bg-blue-500/45'
+                    : 'bg-gradient-to-b from-rose-300 to-rose-600/60'
                 }`}
                 style={{ height: `${Math.max(12, amp)}%` }}
               />
