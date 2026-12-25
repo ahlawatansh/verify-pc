@@ -164,7 +164,7 @@ export default function App() {
         {/* STATE 1: IDLE — Clean start hero */}
         {!running && !autoDone && (
           <section className="flex-1 flex flex-col justify-between min-h-[calc(100vh-8rem)]">
-            <div className="flex-1 flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-6 pt-2 pb-10">
+            <div className="flex-1 flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-6 pt-12 pb-4">
               <LogoMark size={56} />
 
               <h1 className="text-4xl sm:text-5xl md:text-[58px] font-bold tracking-tight text-white leading-[1.06]">
@@ -321,7 +321,7 @@ export default function App() {
             <LogoMark size={20} />
             <span className="font-medium text-zinc-300 font-display">OneTabCheck</span>
           </button>
-          <span>Version 2 · Real-time browser diagnostics.</span>
+          <span>Real-time browser diagnostics.</span>
         </div>
       </footer>
     </div>
