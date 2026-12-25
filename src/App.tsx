@@ -179,8 +179,8 @@ export default function App() {
                 mic loopback, camera, keyboard, trackpad, storage, and CPU/GPU stress.
               </p>
 
-              <div className="relative pt-2 w-full sm:w-auto">
-                <div className="pointer-events-none absolute -inset-1 top-1 rounded-2xl bg-gradient-to-r from-blue-600/50 via-blue-400/50 to-blue-600/50 opacity-60 blur-md" />
+              <div className="relative pt-6 w-full sm:w-auto">
+                <div className="pointer-events-none absolute -inset-1 top-5 rounded-2xl bg-gradient-to-r from-blue-600/50 via-blue-400/50 to-blue-600/50 opacity-60 blur-md" />
                 <button
                   type="button"
                   onClick={handleRunAll}
