@@ -294,22 +294,22 @@ export function ReportCard({
         </div>
       </div>
 
-      {/* Per-PC Previous Reports fetched live from Supabase Postgres */}
+      {/* Per-PC Previous Reports fetched live from Supabase Postgres — single-row horizontal slider */}
       {deviceHistory.length > 1 && (
         <div className="space-y-3 border-t border-white/10 pt-6">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
             <History className="h-3.5 w-3.5 text-blue-400" />
             Previous Reports for {meta?.deviceId} ({deviceHistory.length})
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
-            {deviceHistory.slice(0, 8).map((row) => {
+          <div className="flex flex-nowrap gap-2.5 overflow-x-auto pb-2 snap-x snap-mandatory text-xs">
+            {deviceHistory.map((row) => {
               const isCurrent = row.id === meta?.reportId;
               return (
                 <button
                   key={row.id}
                   type="button"
                   onClick={() => onSelectReport(row)}
-                  className={`rounded-xl px-3.5 py-2.5 text-left space-y-1 transition cursor-pointer ${
+                  className={`min-w-[196px] shrink-0 snap-start rounded-xl px-3.5 py-2.5 text-left space-y-1 transition cursor-pointer ${
                     isCurrent
                       ? 'bg-blue-500/18 ring-1 ring-blue-400/40'
                       : 'bg-white/[0.03] hover:bg-white/[0.07]'
@@ -319,7 +319,7 @@ export function ReportCard({
                     <span className="font-semibold text-white tabular-nums">
                       {row.score}/100
                     </span>
-                    <span className="text-[11px] text-zinc-400 tabular-nums">
+                    <span className="text-[11px] text-zinc-400 tabular-nums whitespace-nowrap">
                       {isCurrent
                         ? 'Viewing'
                         : new Date(row.created_at).toLocaleDateString()}

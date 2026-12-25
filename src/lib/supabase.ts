@@ -71,7 +71,7 @@ export async function fetchReportById(reportId: string): Promise<DbReportRow | n
 
 export async function fetchDeviceReports(
   deviceId: string,
-  limit = 10,
+  limit = 20,
 ): Promise<DbReportRow[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
