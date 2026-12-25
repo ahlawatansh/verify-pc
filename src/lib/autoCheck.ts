@@ -293,25 +293,32 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   }
 
   let currentChannel: 'left' | 'right' | 'stereo' | 'sweep' = 'left';
-  let currentFreq = '440 Hz\u2003Left';
-  let targetHz = 440;
+  let currentFreq = '350 Hz\u2003Left';
+  let targetHz = 350;
+  let sampleWindowOpen = false;
   let peak = 0;
   let baselineMeasured = false;
-  let noiseFloor = 22;
-  let toneHitCount = 0;
-  const heardChannels = new Set<string>();
+  let leftFloor = 20;
+  let rightFloor = 20;
+  let midFloor = 20;
+  let leftHits = 0;
+  let rightHits = 0;
+  let stereoHits = 0;
+  let sweepHits = 0;
+  let leftMaxEnergy = 0;
+  let rightMaxEnergy = 0;
   let runningLoop = true;
 
-  // Higher FFT resolution (1024) separates 440 Hz vs 554 Hz sharply
+  // Higher FFT resolution (2048 -> ~23 Hz/bin) keeps 350 Hz and 1100 Hz miles apart
   if (analyser) {
-    analyser.fftSize = 1024;
-    analyser.smoothingTimeConstant = 0.55;
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.45;
   }
 
   const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
   const timeData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
   const sampleRate = micCtx?.sampleRate ?? 48000;
-  const fftSize = analyser?.fftSize ?? 1024;
+  const fftSize = analyser?.fftSize ?? 2048;
   const HALF_BANDS = 15;
 
   const getBandEnergy = (hz: number, radiusBins = 2): number => {
@@ -326,17 +333,23 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     return maxVal;
   };
 
-  // Measure baseline ambient room noise floor before playing any tones
+  // Measure separate ambient room noise floors for 350 Hz, 1100 Hz, and mid band
   if (analyser && freqData) {
-    const floorSamples: number[] = [];
-    const endFloor = performance.now() + 450;
+    const lSamples: number[] = [];
+    const rSamples: number[] = [];
+    const mSamples: number[] = [];
+    const endFloor = performance.now() + 500;
     while (performance.now() < endFloor) {
       analyser.getByteFrequencyData(freqData);
-      floorSamples.push(Math.max(getBandEnergy(440, 3), getBandEnergy(554, 3)));
+      lSamples.push(getBandEnergy(350, 2));
+      rSamples.push(getBandEnergy(1100, 2));
+      mSamples.push(getBandEnergy(660, 3));
       await sleep(50);
     }
-    if (floorSamples.length > 0) {
-      noiseFloor = floorSamples.reduce((a, b) => a + b, 0) / floorSamples.length;
+    if (lSamples.length > 0) {
+      leftFloor = lSamples.reduce((a, b) => a + b, 0) / lSamples.length;
+      rightFloor = rSamples.reduce((a, b) => a + b, 0) / rSamples.length;
+      midFloor = mSamples.reduce((a, b) => a + b, 0) / mSamples.length;
     }
     baselineMeasured = true;
   }
@@ -359,7 +372,7 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
         level = Math.min(100, Math.round(Math.sqrt(sum / timeData.length) * 440));
         if (level > peak) peak = level;
 
-        // Display spectrum focused on 100 Hz .. 2500 Hz where speaker tones sit
+        // Visual spectrum focused on 100 Hz .. 2500 Hz
         const usableBins = Math.min(freqData.length, Math.round((2500 * fftSize) / sampleRate));
         for (let i = 0; i < HALF_BANDS; i++) {
           const start = Math.floor((i / HALF_BANDS) * usableBins);
@@ -371,21 +384,33 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
           half.push(Math.max(10, Math.min(100, Math.round((binMax / 210) * 100))));
         }
 
-        // SNR-based tone check against measured ambient room noise floor
-        if (baselineMeasured) {
-          const targetEnergy =
-            currentChannel === 'sweep'
-              ? Math.max(getBandEnergy(400, 5), getBandEnergy(900, 6), getBandEnergy(1800, 8))
-              : currentChannel === 'stereo'
-                ? Math.max(getBandEnergy(392, 3), getBandEnergy(523, 3), getBandEnergy(659, 3))
-                : getBandEnergy(targetHz, 3);
-
-          const snrThreshold = Math.max(38, noiseFloor * 1.45 + 16);
-          detectedTone = targetEnergy >= snrThreshold;
-          if (detectedTone) {
-            toneHitCount++;
-            heardChannels.add(currentChannel);
+        // Strict per-channel SNR check ONLY while that channel's tone window is open
+        if (baselineMeasured && sampleWindowOpen) {
+          if (currentChannel === 'left') {
+            const e = getBandEnergy(350, 2);
+            if (e > leftMaxEnergy) leftMaxEnergy = e;
+            const threshold = Math.max(52, leftFloor * 1.65 + 24);
+            detectedTone = e >= threshold;
+            if (detectedTone) leftHits++;
+          } else if (currentChannel === 'right') {
+            const e = getBandEnergy(1100, 2);
+            if (e > rightMaxEnergy) rightMaxEnergy = e;
+            const threshold = Math.max(52, rightFloor * 1.65 + 24);
+            detectedTone = e >= threshold;
+            if (detectedTone) rightHits++;
+          } else if (currentChannel === 'stereo') {
+            const e = Math.max(getBandEnergy(523, 2), getBandEnergy(659, 2));
+            const threshold = Math.max(50, midFloor * 1.6 + 22);
+            detectedTone = e >= threshold;
+            if (detectedTone) stereoHits++;
+          } else {
+            const e = Math.max(getBandEnergy(500, 4), getBandEnergy(1200, 5), getBandEnergy(2200, 6));
+            const threshold = Math.max(48, Math.max(leftFloor, rightFloor) * 1.55 + 20);
+            detectedTone = e >= threshold;
+            if (detectedTone) sweepHits++;
           }
+        } else if (targetHz > 0) {
+          detectedTone = false;
         }
       } else {
         for (let i = 0; i < HALF_BANDS; i++) half.push(10);
@@ -442,12 +467,19 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
       }
     }
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.28, now + 0.06);
-    gain.gain.setValueAtTime(0.28, now + durSec - 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.32, now + 0.05);
+    gain.gain.setValueAtTime(0.32, now + durSec - 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
     osc.start(now);
     osc.stop(now + durSec + 0.02);
-    await sleep(durSec * 1000 + 220);
+
+    // Wait briefly for speaker attack, open sampling window during steady tone, then close before decay
+    await sleep(140);
+    sampleWindowOpen = true;
+    await sleep(Math.max(200, durSec * 1000 - 240));
+    sampleWindowOpen = false;
+    // Silent gap so room reverb clears completely before testing the next channel
+    await sleep(420);
   };
 
   try {
@@ -455,29 +487,30 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     await audioCtx.resume().catch(() => {});
 
     currentChannel = 'left';
-    currentFreq = '440 Hz\u2003Left';
-    targetHz = 440;
-    await playTone(-1, 440, 440, 1.15);
+    currentFreq = '350 Hz\u2003Left';
+    targetHz = 350;
+    await playTone(-1, 350, 350, 1.25);
 
     currentChannel = 'right';
-    currentFreq = '554 Hz\u2003Right';
-    targetHz = 554.37;
-    await playTone(1, 554.37, 554.37, 1.15);
+    currentFreq = '1100 Hz\u2003Right';
+    targetHz = 1100;
+    await playTone(1, 1100, 1100, 1.25);
 
     currentChannel = 'stereo';
-    currentFreq = '392 → 659 Hz\u2003Stereo';
+    currentFreq = '523 → 659 Hz\u2003Stereo';
     targetHz = 523.25;
-    await playTone(0, 392, 659.25, 1.2);
+    await playTone(0, 523.25, 659.25, 1.15);
 
     currentChannel = 'sweep';
     currentFreq = '60 Hz → 4 kHz Sweep';
-    targetHz = 900;
+    targetHz = 1200;
     await playTone(0, 60, 4000, 1.75, true);
 
     speakerOk = audioCtx.state === 'running';
   } catch {
     speakerOk = false;
   } finally {
+    sampleWindowOpen = false;
     runningLoop = false;
     await micLoopPromise;
     await audioCtx?.close().catch(() => {});
@@ -485,10 +518,11 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     await micCtx?.close().catch(() => {});
   }
 
-  const leftHeard = heardChannels.has('left');
-  const rightHeard = heardChannels.has('right');
-  const stereoHeard = heardChannels.has('stereo');
-  const sweepHeard = heardChannels.has('sweep');
+  // Require sustained multi-frame hits (3+) per channel to eliminate stray noise/echo
+  const leftHeard = leftHits >= 3;
+  const rightHeard = rightHits >= 3;
+  const stereoHeard = stereoHits >= 2;
+  const sweepHeard = sweepHits >= 2;
 
   // Strict real-time speaker + per-channel diagnosis
   if (!speakerOk) {
@@ -513,13 +547,13 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     cb.onResult({
       id: 'speaker',
       status: 'fail',
-      note: 'Right speaker silent / damaged',
+      note: `Right speaker silent / damaged (L:${leftMaxEnergy} R:${rightMaxEnergy})`,
     });
   } else if (!leftHeard && rightHeard) {
     cb.onResult({
       id: 'speaker',
       status: 'fail',
-      note: 'Left speaker silent / damaged',
+      note: `Left speaker silent / damaged (L:${leftMaxEnergy} R:${rightMaxEnergy})`,
     });
   } else if (stereoHeard || sweepHeard) {
     cb.onResult({
@@ -535,9 +569,8 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     });
   }
 
-  // Pass mic only if sustained target-tone SNR matched multiple frames
-  const verifiedMic =
-    !micDenied && (toneHitCount >= 3 || (peak >= 12 && heardChannels.size >= 1));
+  const totalHits = leftHits + rightHits + stereoHits + sweepHits;
+  const verifiedMic = !micDenied && totalHits >= 3;
 
   if (micDenied) {
     cb.onResult({ id: 'mic', status: 'fail', note: 'Permission denied or no mic' });
@@ -548,8 +581,13 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
       note: 'No sound detected',
     });
   } else {
-    const chList = Array.from(heardChannels)
-      .map((c) => (c === 'left' ? 'L' : c === 'right' ? 'R' : c === 'stereo' ? 'Stereo' : 'Sweep'))
+    const chList = [
+      leftHeard ? 'L' : '',
+      rightHeard ? 'R' : '',
+      stereoHeard ? 'Stereo' : '',
+      sweepHeard ? 'Sweep' : '',
+    ]
+      .filter(Boolean)
       .join(' ');
     cb.onResult({
       id: 'mic',
