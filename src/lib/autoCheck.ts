@@ -485,14 +485,59 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     await micCtx?.close().catch(() => {});
   }
 
-  cb.onResult({
-    id: 'speaker',
-    status: speakerOk ? 'pass' : 'fail',
-    note: speakerOk ? 'L/R, Stereo & 60Hz–4kHz sweep' : 'Audio playback blocked',
-  });
+  const leftHeard = heardChannels.has('left');
+  const rightHeard = heardChannels.has('right');
+  const stereoHeard = heardChannels.has('stereo');
+  const sweepHeard = heardChannels.has('sweep');
 
-  // Pass only if sustained target-tone SNR matched multiple frames
-  const verifiedMic = !micDenied && (toneHitCount >= 3 || (peak >= 12 && heardChannels.size >= 1));
+  // Strict real-time speaker + per-channel diagnosis
+  if (!speakerOk) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'fail',
+      note: 'Audio playback blocked',
+    });
+  } else if (micDenied) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'pass',
+      note: 'L/R & Sweep played (mic unavailable)',
+    });
+  } else if (leftHeard && rightHeard) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'pass',
+      note: `Left & Right verified${sweepHeard ? '\u2003Sweep OK' : ''}`,
+    });
+  } else if (leftHeard && !rightHeard) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'fail',
+      note: 'Right speaker silent / damaged',
+    });
+  } else if (!leftHeard && rightHeard) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'fail',
+      note: 'Left speaker silent / damaged',
+    });
+  } else if (stereoHeard || sweepHeard) {
+    cb.onResult({
+      id: 'speaker',
+      status: 'fail',
+      note: 'L/R channels weak or unbalanced',
+    });
+  } else {
+    cb.onResult({
+      id: 'speaker',
+      status: 'fail',
+      note: 'No speaker output detected',
+    });
+  }
+
+  // Pass mic only if sustained target-tone SNR matched multiple frames
+  const verifiedMic =
+    !micDenied && (toneHitCount >= 3 || (peak >= 12 && heardChannels.size >= 1));
 
   if (micDenied) {
     cb.onResult({ id: 'mic', status: 'fail', note: 'Permission denied or no mic' });
