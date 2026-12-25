@@ -317,57 +317,44 @@ export function LiveStage({ phase, label, detail }: LiveStageProps) {
 
       {/* Dedicated Fallback Microphone Check (isolates Speaker vs Mic fault) */}
       {phase.kind === 'micOnly' && (
-        <div
-          className={`space-y-5 max-w-xl mx-auto rounded-2xl p-5 transition-colors duration-300 ${
-            phase.heard ? 'bg-blue-500/10' : 'bg-rose-500/10'
-          }`}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className={`relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                  phase.heard
-                    ? 'bg-blue-500/35 text-blue-100'
-                    : 'bg-rose-500/25 text-rose-300'
-                }`}
-              >
-                <span
-                  className={`absolute inset-0 rounded-full animate-pulse-ring ${
-                    phase.heard ? 'bg-blue-400/35' : 'bg-rose-400/35'
-                  }`}
-                />
-                <Mic className="relative h-4 w-4" />
-              </div>
-              <span className="text-sm font-medium text-zinc-200 truncate">
-                {phase.heard
-                  ? `Voice detected on ${phase.micLabel}`
-                  : 'Say "Hello" or clap loudly…'}
-              </span>
-            </div>
-            <span
-              className={`text-xs font-semibold tabular-nums whitespace-nowrap ${
-                phase.heard ? 'text-blue-300' : 'text-rose-300'
+        <div className="flex flex-col items-center justify-center gap-6 py-4 max-w-lg mx-auto text-center">
+          <div className="relative flex items-center justify-center">
+            <div
+              className={`pointer-events-none absolute h-28 w-56 rounded-full blur-2xl transition-colors duration-300 ${
+                phase.heard ? 'bg-blue-500/35' : 'bg-blue-400/25 animate-pulse'
+              }`}
+            />
+            <div
+              className={`relative text-5xl sm:text-6xl font-bold tracking-tight font-display transition-all duration-300 ${
+                phase.heard
+                  ? 'text-blue-200 drop-shadow-[0_0_24px_rgba(96,165,250,0.8)]'
+                  : 'text-white drop-shadow-[0_0_18px_rgba(96,165,250,0.65)] animate-pulse'
               }`}
             >
-              {phase.secondsLeft}s left{'\u2003'}Peak {phase.micPeak}%
+              {phase.heard ? 'Heard!' : 'Say, Hi'}
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-2.5 text-xs font-medium text-zinc-400 tabular-nums">
+            <Mic className={`h-4 w-4 ${phase.heard ? 'text-blue-300' : 'text-blue-400'}`} />
+            <span>
+              {phase.heard
+                ? `Microphone working on ${phase.micLabel}`
+                : `Listening on ${phase.micLabel}\u2003${phase.secondsLeft}s left`}
             </span>
           </div>
 
-          <div className="flex items-center justify-center gap-1 h-20 px-1">
-            {phase.micBands.map((amp, i) => (
-              <span
-                key={i}
-                className={`w-2 rounded-full transition-all duration-75 ${
-                  phase.heard
-                    ? amp > 38
-                      ? 'bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.65)]'
-                      : 'bg-blue-500/45'
-                    : 'bg-gradient-to-b from-rose-300 to-rose-600/60'
-                }`}
-                style={{ height: `${Math.max(12, amp)}%` }}
-              />
-            ))}
-          </div>
+          {phase.heard && (
+            <div className="flex items-center justify-center gap-1 h-12 w-full max-w-sm px-2">
+              {phase.micBands.map((amp, i) => (
+                <span
+                  key={i}
+                  className="w-2 rounded-full bg-gradient-to-b from-blue-200 via-blue-400 to-blue-600 shadow-[0_0_12px_rgba(96,165,250,0.6)] transition-all duration-75"
+                  style={{ height: `${Math.max(16, amp)}%` }}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
