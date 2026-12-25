@@ -294,13 +294,52 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
 
   let currentChannel: 'left' | 'right' | 'stereo' | 'sweep' = 'left';
   let currentFreq = '440 Hz\u2003Left';
+  let targetHz = 440;
   let peak = 0;
-  let everHeardSignal = false;
+  let baselineMeasured = false;
+  let noiseFloor = 22;
+  let toneHitCount = 0;
+  const heardChannels = new Set<string>();
   let runningLoop = true;
+
+  // Higher FFT resolution (1024) separates 440 Hz vs 554 Hz sharply
+  if (analyser) {
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.55;
+  }
 
   const freqData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
   const timeData = analyser ? new Uint8Array(analyser.frequencyBinCount) : null;
+  const sampleRate = micCtx?.sampleRate ?? 48000;
+  const fftSize = analyser?.fftSize ?? 1024;
   const HALF_BANDS = 15;
+
+  const getBandEnergy = (hz: number, radiusBins = 2): number => {
+    if (!freqData) return 0;
+    const center = Math.round((hz * fftSize) / sampleRate);
+    const start = Math.max(0, center - radiusBins);
+    const end = Math.min(freqData.length - 1, center + radiusBins);
+    let maxVal = 0;
+    for (let b = start; b <= end; b++) {
+      if (freqData[b] > maxVal) maxVal = freqData[b];
+    }
+    return maxVal;
+  };
+
+  // Measure baseline ambient room noise floor before playing any tones
+  if (analyser && freqData) {
+    const floorSamples: number[] = [];
+    const endFloor = performance.now() + 450;
+    while (performance.now() < endFloor) {
+      analyser.getByteFrequencyData(freqData);
+      floorSamples.push(Math.max(getBandEnergy(440, 3), getBandEnergy(554, 3)));
+      await sleep(50);
+    }
+    if (floorSamples.length > 0) {
+      noiseFloor = floorSamples.reduce((a, b) => a + b, 0) / floorSamples.length;
+    }
+    baselineMeasured = true;
+  }
 
   const pollMic = async () => {
     while (runningLoop) {
@@ -320,8 +359,8 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
         level = Math.min(100, Math.round(Math.sqrt(sum / timeData.length) * 440));
         if (level > peak) peak = level;
 
-        const usableBins = Math.min(freqData.length, 48);
-        let maxBinVal = 0;
+        // Display spectrum focused on 100 Hz .. 2500 Hz where speaker tones sit
+        const usableBins = Math.min(freqData.length, Math.round((2500 * fftSize) / sampleRate));
         for (let i = 0; i < HALF_BANDS; i++) {
           const start = Math.floor((i / HALF_BANDS) * usableBins);
           const end = Math.max(start + 1, Math.floor(((i + 1) / HALF_BANDS) * usableBins));
@@ -329,12 +368,25 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
           for (let b = start; b < end; b++) {
             if (freqData[b] > binMax) binMax = freqData[b];
           }
-          if (binMax > maxBinVal) maxBinVal = binMax;
           half.push(Math.max(10, Math.min(100, Math.round((binMax / 210) * 100))));
         }
 
-        detectedTone = maxBinVal > 68 || level >= 10;
-        if (detectedTone) everHeardSignal = true;
+        // SNR-based tone check against measured ambient room noise floor
+        if (baselineMeasured) {
+          const targetEnergy =
+            currentChannel === 'sweep'
+              ? Math.max(getBandEnergy(400, 5), getBandEnergy(900, 6), getBandEnergy(1800, 8))
+              : currentChannel === 'stereo'
+                ? Math.max(getBandEnergy(392, 3), getBandEnergy(523, 3), getBandEnergy(659, 3))
+                : getBandEnergy(targetHz, 3);
+
+          const snrThreshold = Math.max(38, noiseFloor * 1.45 + 16);
+          detectedTone = targetEnergy >= snrThreshold;
+          if (detectedTone) {
+            toneHitCount++;
+            heardChannels.add(currentChannel);
+          }
+        }
       } else {
         for (let i = 0; i < HALF_BANDS; i++) half.push(10);
       }
@@ -390,8 +442,8 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
       }
     }
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.24, now + 0.06);
-    gain.gain.setValueAtTime(0.24, now + durSec - 0.1);
+    gain.gain.exponentialRampToValueAtTime(0.28, now + 0.06);
+    gain.gain.setValueAtTime(0.28, now + durSec - 0.1);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
     osc.start(now);
     osc.stop(now + durSec + 0.02);
@@ -404,19 +456,23 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
 
     currentChannel = 'left';
     currentFreq = '440 Hz\u2003Left';
-    await playTone(-1, 440, 440, 1.05);
+    targetHz = 440;
+    await playTone(-1, 440, 440, 1.15);
 
     currentChannel = 'right';
     currentFreq = '554 Hz\u2003Right';
-    await playTone(1, 554.37, 554.37, 1.05);
+    targetHz = 554.37;
+    await playTone(1, 554.37, 554.37, 1.15);
 
     currentChannel = 'stereo';
     currentFreq = '392 → 659 Hz\u2003Stereo';
-    await playTone(0, 392, 659.25, 1.1);
+    targetHz = 523.25;
+    await playTone(0, 392, 659.25, 1.2);
 
     currentChannel = 'sweep';
     currentFreq = '60 Hz → 4 kHz Sweep';
-    await playTone(0, 60, 4000, 1.7, true);
+    targetHz = 900;
+    await playTone(0, 60, 4000, 1.75, true);
 
     speakerOk = audioCtx.state === 'running';
   } catch {
@@ -435,19 +491,25 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     note: speakerOk ? 'L/R, Stereo & 60Hz–4kHz sweep' : 'Audio playback blocked',
   });
 
+  // Pass only if sustained target-tone SNR matched multiple frames
+  const verifiedMic = !micDenied && (toneHitCount >= 3 || (peak >= 12 && heardChannels.size >= 1));
+
   if (micDenied) {
     cb.onResult({ id: 'mic', status: 'fail', note: 'Permission denied or no mic' });
-  } else if (!everHeardSignal || peak < 6) {
+  } else if (!verifiedMic) {
     cb.onResult({
       id: 'mic',
       status: 'fail',
       note: 'No sound detected',
     });
   } else {
+    const chList = Array.from(heardChannels)
+      .map((c) => (c === 'left' ? 'L' : c === 'right' ? 'R' : c === 'stereo' ? 'Stereo' : 'Sweep'))
+      .join(' ');
     cb.onResult({
       id: 'mic',
       status: 'pass',
-      note: `${micLabel}\u2003Peak ${peak}%`,
+      note: `${micLabel}\u2003${chList ? `Heard ${chList}\u2003` : ''}Peak ${peak}%`,
     });
   }
 }
