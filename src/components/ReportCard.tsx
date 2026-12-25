@@ -9,8 +9,6 @@ import {
   ShieldCheck,
   ShieldAlert,
   History,
-  Cloud,
-  Lock,
   Mic,
   Camera,
   Volume2,
@@ -160,40 +158,19 @@ export function ReportCard({
           </div>
         </div>
 
-        {/* Authenticity Seal: Fixed Device ID, Report ID, Public IP, SHA-256 + Clean Scannable QR */}
+        {/* Authenticity Seal: Prominent SYS-ID + Report ID, IP, SHA-256 + Transparent White QR */}
         {meta && (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/[0.03] px-4 py-3.5 text-xs">
-            <div className="flex-1 min-w-[220px] space-y-2">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-zinc-300 tabular-nums">
-                <span
-                  className="inline-flex items-center gap-1.5 font-semibold text-white"
-                  title="Fixed ID derived from this device's hardware signature (same every run)"
-                >
-                  {meta.verified ? (
-                    <ShieldCheck className="h-4 w-4 text-blue-400" />
-                  ) : (
-                    <ShieldAlert className="h-4 w-4 text-rose-400" />
-                  )}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white/[0.03] px-5 py-4 text-xs">
+            <div className="flex-1 min-w-[220px] space-y-3">
+              <div className="inline-flex items-center gap-2 rounded-xl border border-blue-400/25 bg-blue-500/10 px-3.5 py-2 text-sm sm:text-base font-bold tracking-wide text-white tabular-nums">
+                {meta.verified ? (
+                  <ShieldCheck className="h-4.5 w-4.5 text-blue-400 shrink-0" />
+                ) : (
+                  <ShieldAlert className="h-4.5 w-4.5 text-rose-400 shrink-0" />
+                )}
+                <span title="Fixed ID derived from this device's hardware signature (same every run)">
                   {meta.deviceId}
                 </span>
-
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                    meta.verified
-                      ? 'bg-blue-500/15 text-blue-300'
-                      : 'bg-rose-500/15 text-rose-300'
-                  }`}
-                >
-                  <Lock className="h-3 w-3" />
-                  {meta.verified ? 'Read-Only Verified' : 'Link Modified'}
-                </span>
-
-                {cloudSaved && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">
-                    <Cloud className="h-3 w-3 text-blue-400" />
-                    Saved to DB
-                  </span>
-                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-zinc-400 tabular-nums">
@@ -214,7 +191,7 @@ export function ReportCard({
               </div>
             </div>
 
-            <ReportQr value={shareUrl} size={96} />
+            <ReportQr value={shareUrl} size={92} />
           </div>
         )}
 

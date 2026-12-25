@@ -13,11 +13,11 @@ export function ReportQr({ value, size = 96 }: ReportQrProps) {
     let active = true;
     QRCode.toDataURL(value, {
       errorCorrectionLevel: 'M',
-      margin: 2,
+      margin: 1,
       width: 320,
       color: {
-        dark: '#0f2966',
-        light: '#ffffff',
+        dark: '#ffffff',
+        light: '#00000000',
       },
     })
       .then((url) => {
@@ -36,14 +36,14 @@ export function ReportQr({ value, size = 96 }: ReportQrProps) {
     return (
       <div
         style={{ width: size, height: size }}
-        className="shrink-0 rounded-xl bg-white/10 animate-pulse"
+        className="shrink-0 rounded-xl bg-white/5 animate-pulse"
       />
     );
   }
 
   return (
     <div
-      className="shrink-0 rounded-xl bg-white p-1.5 ring-2 ring-blue-500/35 shadow-[0_6px_22px_-8px_rgba(59,130,246,0.55)] select-none"
+      className="shrink-0 select-none"
       title="Scan with your phone camera to open this read-only stored report"
     >
       <img
@@ -51,7 +51,7 @@ export function ReportQr({ value, size = 96 }: ReportQrProps) {
         width={size}
         height={size}
         alt="QR code for stored VerifyPC report"
-        className="block rounded-md pointer-events-none"
+        className="block pointer-events-none"
         style={{ imageRendering: 'pixelated' }}
       />
     </div>
