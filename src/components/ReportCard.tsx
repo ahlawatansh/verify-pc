@@ -2,11 +2,10 @@ import { useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import {
   Download,
-  Copy,
   Check,
   X,
   RotateCcw,
-  Link2,
+  Share2,
   History,
   Trash2,
   Mic,
@@ -67,12 +66,9 @@ export function ReportCard({
 }: ReportCardProps) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   const [downloading, setDownloading] = useState(false);
-  const [copiedSummary, setCopiedSummary] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [shared, setShared] = useState(false);
 
   const buyScore = computeBuyScore(results);
-  const passed = visibleChecks.filter((c) => results[c.id].status === 'pass').length;
-  const failed = visibleChecks.filter((c) => results[c.id].status === 'fail').length;
   const reportDate = sharedDate
     ? new Date(sharedDate).toLocaleDateString()
     : new Date().toLocaleDateString();
@@ -95,43 +91,24 @@ export function ReportCard({
     }
   };
 
-  const copySummary = async () => {
-    const lines = [
-      `OneTabCheck Report — Score ${buyScore.score}/100 (${buyScore.verdict})`,
-      `Date: ${reportDate} · ${passed}/${visibleChecks.length} OK${failed ? `, ${failed} issues` : ''}`,
-      ...(stats
-        ? [
-            '',
-            `System: ${stats.os} · ${stats.browser}`,
-            `CPU / Memory: ${stats.cpuThreads} · ${stats.ram}`,
-            `Graphics: ${stats.gpu}`,
-            `Display: ${stats.screen} · ${stats.hdr}`,
-            `Battery: ${stats.batteryText}`,
-          ]
-        : []),
-      '',
-      ...visibleChecks.map((c) => {
-        const s = results[c.id].status;
-        const badge = s === 'pass' ? 'OK' : 'ISSUE';
-        const note = results[c.id].note ? ` — ${results[c.id].note}` : '';
-        return `[${badge}] ${c.title}${note}`;
-      }),
-    ];
-    try {
-      await navigator.clipboard.writeText(lines.join('\n'));
-      setCopiedSummary(true);
-      setTimeout(() => setCopiedSummary(false), 1800);
-    } catch {
-      // ignore
-    }
-  };
-
-  const copyProofLink = async () => {
+  const shareReport = async () => {
     const url = encodeProofUrl(results, stats, buyScore.score);
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `OneTabCheck Report (${buyScore.score}/100)`,
+          text: `My device scored ${buyScore.score}/100 on OneTabCheck.`,
+          url,
+        });
+        return;
+      } catch {
+        // user cancelled or share unavailable — fallback to copy
+      }
+    }
     try {
       await navigator.clipboard.writeText(url);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2000);
+      setShared(true);
+      setTimeout(() => setShared(false), 2000);
     } catch {
       // ignore
     }
@@ -266,52 +243,37 @@ export function ReportCard({
       </div>
 
       {/* Actions */}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           onClick={downloadPng}
           disabled={downloading}
-          className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-blue-600/30 hover:brightness-110 disabled:opacity-60 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 hover:brightness-110 disabled:opacity-60 transition cursor-pointer"
         >
-          <Download className="h-4 w-4" />
+          <Download className="h-3.5 w-3.5" />
           {downloading ? 'Generating PNG…' : 'Download Report PNG'}
         </button>
         <button
           type="button"
-          onClick={copyProofLink}
-          className="inline-flex items-center gap-2 rounded-xl bg-blue-500/15 px-5 py-2.5 text-sm font-medium text-blue-200 hover:bg-blue-500/25 transition cursor-pointer"
+          onClick={shareReport}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500/15 px-4 py-2 text-xs font-medium text-blue-200 hover:bg-blue-500/25 transition cursor-pointer"
         >
-          {copiedLink ? (
+          {shared ? (
             <>
-              <Check className="h-4 w-4 text-blue-300" /> Proof Link Copied
+              <Check className="h-3.5 w-3.5 text-blue-300" /> Link Copied
             </>
           ) : (
             <>
-              <Link2 className="h-4 w-4" /> Copy Proof Link
-            </>
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={copySummary}
-          className="inline-flex items-center gap-2 rounded-xl bg-white/[0.06] px-5 py-2.5 text-sm font-medium text-zinc-200 hover:bg-white/[0.1] transition cursor-pointer"
-        >
-          {copiedSummary ? (
-            <>
-              <Check className="h-4 w-4 text-blue-300" /> Copied Text
-            </>
-          ) : (
-            <>
-              <Copy className="h-4 w-4" /> Copy Summary
+              <Share2 className="h-3.5 w-3.5" /> Share
             </>
           )}
         </button>
         <button
           type="button"
           onClick={onRerun}
-          className="inline-flex items-center gap-2 rounded-xl bg-white/[0.04] px-5 py-2.5 text-sm font-medium text-zinc-300 hover:bg-white/[0.09] hover:text-white transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-white/[0.04] px-4 py-2 text-xs font-medium text-zinc-300 hover:bg-white/[0.09] hover:text-white transition cursor-pointer"
         >
-          <RotateCcw className="h-4 w-4" /> Run Again
+          <RotateCcw className="h-3.5 w-3.5" /> Run Again
         </button>
       </div>
 
