@@ -31,6 +31,8 @@ export type StagePhase =
       micBands: number[];
       micDetectedTone: boolean;
       micNote: string;
+      leftStatus: 'pending' | 'ok' | 'fail';
+      rightStatus: 'pending' | 'ok' | 'fail';
     }
   | {
       kind: 'micOnly';
@@ -316,6 +318,8 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
   let sweepHits = 0;
   let leftMaxEnergy = 0;
   let rightMaxEnergy = 0;
+  let leftStatus: 'pending' | 'ok' | 'fail' = 'pending';
+  let rightStatus: 'pending' | 'ok' | 'fail' = 'pending';
   let runningLoop = true;
 
   // Higher FFT resolution (2048 -> ~23 Hz/bin) keeps 350 Hz and 1100 Hz miles apart
@@ -440,6 +444,8 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
           : detectedTone
             ? `Signal detected on ${micLabel}`
             : `Listening on ${micLabel}`,
+        leftStatus,
+        rightStatus,
       });
       await sleep(55);
     }
@@ -499,11 +505,17 @@ async function runSpeakersAndMic(cb: AutoCheckCallbacks): Promise<void> {
     currentFreq = '350 Hz\u2003Left';
     targetHz = 350;
     await playTone(-1, 350, 350, 1.25);
+    if (!micDenied) {
+      leftStatus = leftHits >= 3 ? 'ok' : 'fail';
+    }
 
     currentChannel = 'right';
     currentFreq = '1100 Hz\u2003Right';
     targetHz = 1100;
     await playTone(1, 1100, 1100, 1.25);
+    if (!micDenied) {
+      rightStatus = rightHits >= 3 ? 'ok' : 'fail';
+    }
 
     currentChannel = 'stereo';
     currentFreq = '523 → 659 Hz\u2003Stereo';
