@@ -180,11 +180,11 @@ export default function App() {
               </p>
 
               <div className="relative pt-6 w-full sm:w-auto">
-                <div className="pointer-events-none absolute -inset-1 top-5 rounded-2xl bg-gradient-to-r from-blue-600/50 via-blue-400/50 to-blue-600/50 opacity-60 blur-md" />
+                <div className="pointer-events-none absolute -inset-0.5 top-5 rounded-2xl bg-gradient-to-r from-blue-600/30 via-blue-400/25 to-blue-600/30 opacity-40 blur-sm" />
                 <button
                   type="button"
                   onClick={handleRunAll}
-                  className="group relative overflow-hidden inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-10 py-4 text-base font-bold text-white shadow-[0_10px_30px_-6px_rgba(37,99,235,0.7)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+                  className="group relative overflow-hidden inline-flex w-full sm:w-auto items-center justify-center gap-2.5 rounded-2xl bg-gradient-to-b from-blue-400 via-blue-500 to-blue-600 px-10 py-4 text-base font-bold text-white shadow-[0_6px_18px_-6px_rgba(37,99,235,0.38)] hover:brightness-110 hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
                 >
                   <span className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/30 to-transparent animate-btn-shimmer" />
                   <Zap className="relative h-5 w-5 fill-white" />
