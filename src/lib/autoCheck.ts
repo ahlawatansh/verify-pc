@@ -1190,9 +1190,25 @@ async function runBattery(cb: AutoCheckCallbacks): Promise<DeviceStats> {
   return stats;
 }
 
+async function requestPermissionsUpfront(): Promise<void> {
+  if (!navigator.mediaDevices?.getUserMedia) return;
+  try {
+    // Request both camera and microphone together once right on Run Check click
+    // so the user isn't interrupted by separate popups mid-diagnostic.
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: true,
+    });
+    stream.getTracks().forEach((t) => t.stop());
+  } catch {
+    // If either is denied or unavailable, individual tests handle it honestly.
+  }
+}
+
 export async function runFullAutoCheck(
   callbacks: AutoCheckCallbacks,
 ): Promise<DeviceStats> {
+  await requestPermissionsUpfront();
   await runNetwork(callbacks);
   await runScreen(callbacks);
   await runSpeakersAndMic(callbacks);
